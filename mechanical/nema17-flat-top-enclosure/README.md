@@ -1,9 +1,64 @@
-# NEMA17 flat-top enclosure — r2 fit-test draft
+# NEMA17 flat-top enclosure
 
 A spacer tray and a cover for the
 [RP2040 motor-controller PCB](https://tscircuit.com/imrishabh18/rp2040-motor-controller)
 v1.0.58. The top is one flat face, so the motor can stand upright on it and a
 label can go on it. Nothing has been printed or test-fitted yet.
+
+## R3 cover for laser engraving
+
+The [two-color Bambu Studio project](../../dist/assets/nema17-flat-top-enclosure/tscircuit-nema17-engraving-cover-r3.3mf)
+prints a blank black cover. The white insert spans 1,412 mm² under the flat
+top. A 1.20 mm black border follows the face perimeter, all four screw-pocket
+openings and both LED holes. The side walls and connector openings are black.
+The cover mates with the r1 spacer tray and has the same fit geometry as r2.
+
+![Blank cover, simulated engraving and section through the motor port](../../docs/nema17-flat-top-enclosure/engraving-r3.png)
+
+| Depth from the outer face | Material at the center of the roof |
+| --- | --- |
+| 0–0.16 mm | Black skin, two print layers |
+| 0.16–0.56 mm | White engraving layer, five print layers |
+| 0.56–1.40 mm | Black backing toward the PCB |
+
+Open the 3MF as a project. The cover is face down for a smooth plate, with
+both the initial and regular layer heights set to 0.08 mm. Map filament 1 to
+opaque black and filament 2 to white. Both colors print on layers 3–7 to keep
+the insert enclosed. The included P2S / 0.4 mm nozzle / Generic PLA profile
+is the one used for the verification slice. Check both layer heights if you
+switch profiles.
+
+The [1:1 engraving SVG](../../dist/assets/nema17-flat-top-enclosure/tscircuit-nema17-engraving-artwork-r3.svg)
+contains the port arrows and labels, LED legends and tscircuit logo as filled
+paths. Place the free cover **outside face up, USB ports at the top, motor
+connector on the right**. The SVG page measures 45.30 × 45.32 mm and shares
+the cover's bounding box. If your laser software trims blank margins, place
+the upper-left corner of the artwork's tight bounds 3.70 mm from the left
+edge and 2.55 mm from the top edge of the cover's bounding box. All marks
+fall inside the buried white area, including the arrows near the edge.
+
+The [two-body STEP](../../dist/assets/nema17-flat-top-enclosure/tscircuit-nema17-engraving-cover-r3.step)
+uses the board assembly coordinates. The solids were checked for enclosure,
+overlap and volume against the released cover. In Bambu Studio 2.9.1.70,
+the exported toolpaths use black alone on layers 1–2, both colors on 3–7,
+and black alone from layer 8 onward. Physical opacity and engraving contrast
+at 0.16 mm depend on the filament and still need a print and ablation test.
+
+### Rebuild the engraving cover
+
+Install the CAD requirements listed below. Run
+`python mechanical/nema17-flat-top-enclosure/build-engraving-cover.py` to
+export the STEP and aligned printing STLs into `models/`. To generate the
+two-filament project as well, pass the local Bambu Studio executable and
+its bundled BBL profile directory. On macOS the command is
+
+```sh
+.venv-enclosure/bin/python mechanical/nema17-flat-top-enclosure/build-engraving-cover.py \
+  --bambu /Applications/BambuStudio.app/Contents/MacOS/BambuStudio \
+  --profiles /Applications/BambuStudio.app/Contents/Resources/profiles/BBL
+```
+
+## R2 cover and r1 spacer tray
 
 ![Assembled views](../../docs/nema17-flat-top-enclosure/assembly-r2.png)
 
