@@ -133,6 +133,8 @@ function EnclosureSection() {
 
 function Nema17FlatTopEnclosureSection() {
   const catalog = nema17FlatTopEnclosureCatalog;
+  const root = "assets/nema17-flat-top-enclosure/";
+  const engraving = catalog.engraving_cover;
   const footprint = catalog.footprint_mm.join(" × ");
   return (
     <section aria-labelledby="nema17-flat-top-enclosure-heading" className="mt-5">
@@ -152,6 +154,21 @@ function Nema17FlatTopEnclosureSection() {
         board on every side, which makes them 1.5 mm wider than the PCB all
         round. Print the cover with its top face on the bed.
       </p>
+      {engraving && (
+        <div id="nema17-engraving-cover" className="mt-5">
+          <h3 className="text-sm font-semibold">Two-color engraving cover · r3</h3>
+          <p className="mt-1 text-sm text-slate-600">
+            A 0.16 mm black face covers a 0.40 mm white layer. The 3MF places
+            the face on the bed and sets both the first and subsequent layers to
+            0.08 mm. Assign black to filament 1 and white to filament 2.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-3 text-sm">
+            <a className={linkClass} href={root + engraving.project} download>Two-color print (3MF)</a>
+            <a className={linkClass} href={root + engraving.step} download>Two-body CAD (STEP)</a>
+            <a className={linkClass} href={root + engraving.artwork} download>Port labels and logo (SVG)</a>
+          </div>
+        </div>
+      )}
       <ul
         aria-label="NEMA17 flat-top enclosure parts"
         className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white"
@@ -160,7 +177,7 @@ function Nema17FlatTopEnclosureSection() {
           <EnclosurePartRow
             key={part.id}
             part={part}
-            root="assets/nema17-flat-top-enclosure/"
+            root={root}
             idPrefix="nema17-flat-top-enclosure"
             dimensions={`${footprint} × ${part.height_mm} mm.`}
           />

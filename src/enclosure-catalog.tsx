@@ -14,6 +14,7 @@ export type EnclosureCatalog<Pitch extends number | readonly [number, number] = 
   footprint_mm: readonly [number, number];
   mounting_pitch_mm: Pitch;
   print_plate?: string;
+  engraving_cover?: { project: string; step: string; artwork: string };
   parts: readonly EnclosurePart[];
   sha256: Record<string, string>;
 };
@@ -108,11 +109,16 @@ export const nema14EnclosureCatalog: EnclosureCatalog = {
 
 // Exports from mechanical/nema17-flat-top-enclosure/build-cad.py (CadQuery).
 export const nema17FlatTopEnclosureCatalog: EnclosureCatalog = {
-  revision: "r2",
+  revision: "r3",
   status: "Fit-test draft. Physical fit unverified.",
   board_revision: "1.0.58",
   footprint_mm: [45.3, 45.32],
   mounting_pitch_mm: 31,
+  engraving_cover: {
+    project: "tscircuit-nema17-engraving-cover-r3.3mf",
+    step: "tscircuit-nema17-engraving-cover-r3.step",
+    artwork: "tscircuit-nema17-engraving-artwork-r3.svg",
+  },
   parts: [
     {
       id: "top",
@@ -142,6 +148,12 @@ export const nema17FlatTopEnclosureCatalog: EnclosureCatalog = {
       "4f6b705398dc0cf50fad03dd77048b52820633001bafeeec190b53974fb1e0ee",
     "tscircuit-nema17-flat-top-spacer-r1.step":
       "a5e3282ee78432dd11913d1e70bc326a7a67d122f5e8eb3542345a1a75fc5cae",
+    "tscircuit-nema17-engraving-cover-r3.3mf":
+      "3182edfe0a78b818a314a844eeb7adeb797fe295db0cc1c6ca12292113ad4e98",
+    "tscircuit-nema17-engraving-cover-r3.step":
+      "9c95ee168eaeb9164c4c10941afa7ea4858415974eb710ab75421b720b86ffff",
+    "tscircuit-nema17-engraving-artwork-r3.svg":
+      "69f36a271ee53cbe5cac1aa0dce0221059fd3bfe9e31631badd415523ba8caa4",
   },
 };
 

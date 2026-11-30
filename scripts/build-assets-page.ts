@@ -12,6 +12,7 @@ async function main(): Promise<void> {
     const root = `dist/assets/${directory}`;
     const downloads = catalog.parts.flatMap((part) => [part.stl, part.step]);
     if (catalog.print_plate) downloads.push(catalog.print_plate);
+    if (catalog.engraving_cover) downloads.push(...Object.values(catalog.engraving_cover));
     for (const filename of downloads) {
       const bytes = await readFile(`${root}/${filename}`);
       assert.equal(

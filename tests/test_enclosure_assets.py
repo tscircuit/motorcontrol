@@ -33,6 +33,65 @@ def face_crosses_xy(triangle, x, y):
 
 
 class EnclosureAssetsTest(unittest.TestCase):
+    def test_nema17_engraving_project_has_two_black_skin_layers_and_a_buried_insert(self):
+        assets = ROOT / "dist/assets/nema17-flat-top-enclosure"
+        catalog = json.loads((assets / "catalog.json").read_text())
+        engraving = catalog["engraving_cover"]
+        links = Links((ROOT / "dist/assets.html").read_text()).urls
+        for filename in engraving.values():
+            self.assertIn(f"assets/{assets.name}/{filename}", links)
+            self.assertEqual(hashlib.sha256((assets / filename).read_bytes()).hexdigest(),
+                             catalog["sha256"][filename])
+        with zipfile.ZipFile(assets / engraving["project"]) as archive:
+            settings = json.loads(archive.read("Metadata/project_settings.config"))
+            self.assertEqual(settings["filament_colour"], ["#000000", "#FFFFFF"])
+            self.assertEqual(float(settings["initial_layer_print_height"]), 0.08)
+            self.assertEqual(float(settings["layer_height"]), 0.08)
+            self.assertEqual(settings["flush_into_objects"], "0")
+            assignments = ET.fromstring(archive.read("Metadata/model_settings.config"))
+            slots = {p.get("id"): p.find("metadata[@key='extruder']").get("value")
+                     for p in assignments.findall("object/part")}
+            model = ET.fromstring(archive.read("3D/3dmodel.model"))
+            item, = model.findall("{*}build/{*}item")
+            plate = list(map(float, item.get("transform").split()))
+            # The plate may rotate about Z and shift in XY. Its Z origin and
+            # vertical direction must keep the two face-down skins on the bed.
+            self.assertEqual(plate[2::3], [0, 0, 1, 0])
+            obj = model.find(f"{{*}}resources/{{*}}object[@id='{item.get('objectid')}']")
+            parts = obj.findall("{*}components/{*}component")
+            self.assertEqual(len(parts), 2)
+            by_slot = {}
+            for part in parts:
+                path = part.get("{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path")
+                data = ET.fromstring(archive.read(path.lstrip("/")))
+                mesh = data.find(f"{{*}}resources/{{*}}object[@id='{part.get('objectid')}']/{{*}}mesh")
+                m = list(map(float, part.get("transform").split()))
+                points = []
+                for v in mesh.findall("{*}vertices/{*}vertex"):
+                    x, y, z = (float(v.get(axis)) for axis in "xyz")
+                    points.append(tuple(x*m[i]+y*m[i+3]+z*m[i+6]+m[i+9] for i in range(3)))
+                by_slot[slots[part.get("objectid")]] = [
+                    [points[int(t.get(i))] for i in ("v1", "v2", "v3")]
+                    for t in mesh.findall("{*}triangles/{*}triangle")
+                ]
+
+        def heights(slot, x, y):
+            return sorted({round(t[0][2], 3) for t in by_slot[slot]
+                           if face_crosses_xy(t, x, y)
+                           and max(v[2] for v in t) - min(v[2] for v in t) < 1e-5})
+
+        # Print coordinates. The center and the two USB and JST label areas
+        # must each have black, then white, then black across the 1.4 mm roof.
+        for x, y in ((0.3, 0.5), (-6, -17), (7, -17), (17, 4.2)):
+            self.assertEqual(heights("1", x, y), [0, 0.16, 0.56, 1.4])
+            self.assertEqual(heights("2", x, y), [0.16, 0.56])
+        # Black rims beside the perimeter, four screw pockets and both LEDs.
+        rims = [(0, -21.6), (-18, -10.3), (-14.9, 9.2)]
+        rims += [(x + 4, y) for x in (-15.5, 15.5) for y in (-15.5, 15.5)]
+        for x, y in rims:
+            self.assertIn(0, heights("1", x, y))
+            self.assertEqual(heights("2", x, y), [])
+
     def test_nema23_print_plate_has_two_separate_parts_on_the_bed(self):
         assets = ROOT / "dist/assets/nema23-enclosure"
         catalog = json.loads((assets / "catalog.json").read_text())
