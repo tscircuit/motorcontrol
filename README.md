@@ -106,13 +106,8 @@ CI runs host tests, JavaScript checks, and firmware staging. Host tests exercise
 
 ## Dashboard deployment
 
-The Assets page also has a **NEMA17 controller enclosure** section with the
-flat plain top, distinct sticker-pocket top, and bottom housing.
-Each part has STEP/STL downloads and a real rotatable CAD preview, with text
-status and working download links when WebGL is unavailable. The plain top has no sticker indentation.
-See [`mechanical/nema17-enclosure/`](mechanical/nema17-enclosure/) for native CAD
-source, rebuilding, dimensions and fit-test notes. These are the existing v4
-fit-study parts for PCB v1.0.57; physical fit is not yet verified.
+The [Assets page](https://motorcontrol.tscircuit.com/assets.html) offers printable
+backface spacers, enclosure STEP and STL files, and rotatable previews.
 
 The [NEMA17 flat-top enclosure](mechanical/nema17-flat-top-enclosure/) is a
 spacer tray and cover for PCB v1.0.58 with a single flat top face, side-facing
