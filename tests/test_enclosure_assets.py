@@ -11,7 +11,6 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "dist/assets/nema17-enclosure"
 
 
 class Links(HTMLParser):
@@ -280,65 +279,37 @@ class EnclosureAssetsTest(unittest.TestCase):
                     for x, y in bolts:
                         self.assertEqual(levels(x - math.copysign(2.6, x), y), [0.0, 3.4])
 
-    def test_removed_wordmark_variant_and_card_images_are_not_published(self):
+    def test_legacy_nema17_enclosure_is_not_published(self):
         page = (ROOT / "dist/assets.html").read_text()
-        self.assertNotIn("enclosure-recessed", page)
-        self.assertNotIn("<img", page.split("</header>", 1)[1])  # Catalog cards stay text-only.
-        for filename in ("tscircuit-nema17-top-recessed-v4.stl",
-                         "tscircuit-nema17-top-recessed-v4.step",
-                         "recessed-preview.webp", "laser-preview.webp",
-                         "sticker-preview.webp", "base-preview.webp"):
-            self.assertFalse((ASSETS / filename).exists())
+        self.assertNotIn('id="enclosure-heading"', page)
+        self.assertNotIn("assets/nema17-enclosure/", page)
+        self.assertFalse((ROOT / "dist/assets/nema17-enclosure").exists())
         self.assertTrue((ROOT / "mechanical/nema17-enclosure/build-cad.py").is_file())
+        self.assertTrue((ROOT / "mechanical/nema17-enclosure/fit-notes.txt").is_file())
 
-    def test_tsx_page_keeps_source_only_material_out_of_dist(self):
+    def test_generated_assets_page_has_text_only_catalog_cards(self):
         page = (ROOT / "dist/assets.html").read_text()
+        self.assertNotIn("<img", page.split("</header>", 1)[1])
         self.assertIn("Generated from src/assets-page.tsx", page)
         self.assertTrue((ROOT / "src/assets-page.tsx").is_file())
         self.assertTrue((ROOT / "src/enclosure-catalog.tsx").is_file())
-        for filename in ("fit-notes.txt", "bolt-clearance.json", "label-source-v6.json"):
-            self.assertFalse((ASSETS / filename).exists())
-            self.assertNotIn(f"assets/nema17-enclosure/{filename}", page)
-        self.assertTrue((ROOT / "mechanical/nema17-enclosure/fit-notes.txt").is_file())
-
-    def test_download_links_mesh_dimensions_and_integrity(self):
-        catalog = json.loads((ASSETS / "catalog.json").read_text())
-        links = Links((ROOT / "dist/assets.html").read_text()).urls
-        self.assertEqual({p["id"] for p in catalog["parts"]},
-                         {"plain", "sticker", "bottom"})
-        for part in catalog["parts"]:
-            with self.subTest(part=part["id"]):
-                for kind in ("stl", "step"):
-                    name = part[kind]
-                    self.assertIn(f"assets/nema17-enclosure/{name}", links)
-                    self.assertTrue((ASSETS / name).is_file())
-                for kind in ("stl", "step"):
-                    name = part[kind]
-                    data = (ASSETS / name).read_bytes()
-                    self.assertEqual(hashlib.sha256(data).hexdigest(),
-                                     catalog["sha256"][name])
-                data = (ASSETS / part["stl"]).read_bytes()
-                count = struct.unpack_from("<I", data, 80)[0]
-                self.assertGreater(count, 0)
-                self.assertEqual(len(data), 84 + count * 50)
-                vertices = []
-                for index in range(count):
-                    triangle = struct.unpack_from("<12fH", data, 84 + index * 50)
-                    vertices.extend([triangle[3:6], triangle[6:9], triangle[9:12]])
-                bounds = [max(v[i] for v in vertices) - min(v[i] for v in vertices)
-                          for i in range(3)]
-                for actual, expected in zip(bounds, [42, 42, part["height_mm"]]):
-                    self.assertAlmostEqual(actual, expected, places=4)
-                self.assertTrue((ASSETS / part["step"]).read_bytes().startswith(b"ISO-10303-21;"))
 
     def test_local_asset_links_and_label_provenance(self):
         links = Links((ROOT / "dist/assets.html").read_text()).urls
         for url in links:
-            if url.startswith("assets/nema17-enclosure/"):
+            if url.startswith("assets/"):
                 self.assertTrue((ROOT / "dist" / url).is_file(), url)
         source = json.loads((ROOT / "mechanical/nema17-enclosure/label-source-v6.json").read_text())
         self.assertEqual(source["repository"], "tscircuit/product-packaging")
         self.assertEqual([r["text"] for r in source["layout"]["rows"]][:2],
                          ["NEMA17 USB-PD", "Stepper driver & controller"])
-        self.assertEqual(hashlib.sha256((ASSETS / "tscircuit-nema17-sticker-v6.pdf").read_bytes()).hexdigest(),
-                         source["sha256"]["label.pdf"])
+        for name, original in (
+            ("tscircuit-nema17-sticker-v6.pdf", "label.pdf"),
+            ("tscircuit-nema17-sticker-sheet-v6.pdf", "sheet-OL1067.pdf"),
+        ):
+            url = f"assets/nema17-label/{name}"
+            self.assertIn(url, links)
+            self.assertEqual(
+                hashlib.sha256((ROOT / "dist" / url).read_bytes()).hexdigest(),
+                source["sha256"][original],
+            )

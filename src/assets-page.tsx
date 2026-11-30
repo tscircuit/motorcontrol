@@ -1,6 +1,5 @@
 import { SiteHeader } from "./site-header";
 import {
-  enclosureCatalog,
   nema14EnclosureCatalog,
   nema17FlatTopEnclosureCatalog,
   nema23EnclosureCatalog,
@@ -8,7 +7,6 @@ import {
 import type { EnclosurePart } from "./enclosure-catalog";
 
 const linkClass = "text-blue-700 underline";
-const assetRoot = "assets/nema17-enclosure/";
 
 function EnclosurePartRow({
   part,
@@ -62,75 +60,6 @@ function EnclosurePartRow({
   );
 }
 
-function EnclosureSection() {
-  return (
-    <section aria-labelledby="enclosure-heading" className="mt-5">
-      <h2
-        id="enclosure-heading"
-        className="text-2xl font-semibold tracking-tight"
-      >
-        NEMA17 controller enclosure
-      </h2>
-      <p className="mt-1 text-sm text-slate-600">
-        42 × 42 mm · 31 mm bolt pitch · PCB v{enclosureCatalog.board_revision}{" "}
-        fit-test draft. Confirm the actual board and motor before printing a
-        batch.
-      </p>
-      <p className="mt-3 text-sm text-slate-600">
-        For a flat outer face, choose <strong>Plain top cover</strong>. Print
-        its exterior face down; inspect the slicer before adding supports. The
-        bottom housing replaces the old spacer.
-      </p>
-      <ul
-        aria-label="NEMA17 enclosure parts"
-        className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white"
-      >
-        {enclosureCatalog.parts.map((part) => (
-          <EnclosurePartRow
-            key={part.id}
-            part={part}
-            root={assetRoot}
-            idPrefix="enclosure"
-            dimensions={`42 × 42 × ${part.height_mm} mm · Ø3.6 mm bores.`}
-          />
-        ))}
-      </ul>
-      <p className="mt-3 flex flex-wrap gap-3 text-sm">
-        <a
-          className={linkClass}
-          href={assetRoot + "tscircuit-nema17-sticker-v6.pdf"}
-          download
-        >
-          Label PDF
-        </a>
-        <a
-          className={linkClass}
-          href={assetRoot + "tscircuit-nema17-sticker-sheet-v6.pdf"}
-          download
-        >
-          60-up label sheet PDF
-        </a>
-        <a
-          className={linkClass}
-          href="https://github.com/tscircuit/motorcontrol/tree/main/mechanical/nema17-enclosure"
-        >
-          Native CadQuery source
-        </a>
-        <a
-          className={linkClass}
-          href="https://tscircuit-nema17-enclosure.anassoftwaredev.chatgpt.site/"
-        >
-          Full assembly viewer
-        </a>
-      </p>
-      <p className="mt-3 text-xs text-slate-600">
-        These STEP/STL files are unchanged v4 CAD exports. Their native CadQuery
-        model remains the source for geometry.
-      </p>
-    </section>
-  );
-}
-
 function Nema17FlatTopEnclosureSection() {
   const catalog = nema17FlatTopEnclosureCatalog;
   const footprint = catalog.footprint_mm.join(" × ");
@@ -170,7 +99,15 @@ function Nema17FlatTopEnclosureSection() {
         Both LEDs show through notches in the blank wall opposite the JST
         connector, and through holes in the top. The status LED&apos;s top hole
         is inside the area a centered 38.1 × 19.05 mm label covers; its side
-        notch stays open.{" "}
+        notch stays open.
+      </p>
+      <p className="mt-3 flex flex-wrap gap-3 text-sm">
+        <a className={linkClass} href="assets/nema17-label/tscircuit-nema17-sticker-v6.pdf" download>
+          Label PDF
+        </a>
+        <a className={linkClass} href="assets/nema17-label/tscircuit-nema17-sticker-sheet-v6.pdf" download>
+          60-up label sheet PDF
+        </a>
         <a
           className={linkClass}
           href="https://github.com/tscircuit/motorcontrol/tree/main/mechanical/nema17-flat-top-enclosure"
@@ -383,7 +320,6 @@ export function AssetsPage() {
           <p className="mt-1 text-sm text-slate-600">
             Download printable motor spacers and controller enclosures.
           </p>
-          <EnclosureSection />
           <Nema17FlatTopEnclosureSection />
           <Nema14EnclosureSection />
           <Nema23EnclosureSection />
