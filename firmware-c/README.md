@@ -1,6 +1,6 @@
 # Native RP2040 motor firmware
 
-Native firmware runs directly on the RP2040 using the Raspberry Pi Pico SDK. No MicroPython runtime or filesystem is needed. There are [four distinct hardware targets](boards/README.md): NEMA14/A4988 (`nema14_a4988`, PCB 1.13.2), older NEMA17/DRV8847 (`nema17_drv8847`), latest NEMA17/DRV8825 (`drv8825`, PCB 1.0.42), and NEMA23/DRV8452 (`nema23_drv8452`, PCB 1.3.2). The default remains **DRV8825 / RGB**; the build command below produces that image. Never flash it onto a different PCB. The [DRV8847 guide](boards/nema17-drv8847/README.md) covers its separate four-input coil backend; the STEP/ADC/RGB/PD details below describe DRV8825.
+Native firmware runs directly on the RP2040 using the Raspberry Pi Pico SDK. No MicroPython runtime or filesystem is needed. The [native stepper target directory](boards/README.md) lists the supported NEMA14, NEMA17 and NEMA23 PCB revisions. The default remains **DRV8825 / RGB**; the build command below produces that image. Never flash it onto a different PCB. The [DRV8847 guide](boards/nema17-drv8847/README.md) covers its separate four-input coil backend; the STEP/ADC/RGB/PD details below describe DRV8825.
 
 For NEMA14, use the [dedicated A4988 guide](boards/nema14-a4988/README.md); its fixed supply, pins, 400-step motor and lack of current sensing differ from the defaults below.
 
@@ -74,7 +74,9 @@ Rate differences include whole PIO tick quantization, four-cycle segment transit
 
 Full telemetry includes `firmware_build`, a fingerprint of the compiled application sources, SDK version and initial settings. This lets a live device be checked against its build rather than only the fixed version string. Compact telemetry includes the active resolution, target speed and direction, so changing jog units is reflected during motion.
 
-## NEMA23 / DRV8452 target
+## NEMA23 targets
+
+For the WAGO board marked **REV N / PROTOTYPE**, select `nema23_drv8462`. The board guide includes the downloadable UF2, connector pin numbers and first power-up checks. [DRV8462 Rev N guide](boards/nema23-drv8462-1.4.27/README.md)
 
 Build the separate `-DMOTOR_BOARD=nema23_drv8452` image for the published NEMA23 1.3.2 PCB. See [NEMA23.md](NEMA23.md) for exact wiring, current scale, explicit power arming, PD requirements, thermal limits and physical validation status.
 

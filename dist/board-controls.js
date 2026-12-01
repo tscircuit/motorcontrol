@@ -92,6 +92,10 @@ function render(a){
  for(const e of a.parent.querySelectorAll('[data-default-power-note]'))e.hidden=true;
  if(!s.live){a.enablePending=false;a.status.textContent='Waiting for live board status.';return;}
  a.status.textContent=`${a.error?a.error+' · ':''}${d.power_error||d.power_state||'Motor rail off'}${rearmRemaining(a)>0?' · Rearm in '+Math.ceil(rearmRemaining(a)/1000)+' s':''}${d.reported_fault?' · Warning: '+d.reported_fault:''}${d.capabilities.fault_stop_mode_supported?' · Fault mode: '+(d.stop_on_detected_fault?'stop on detection':'report only'):''} · PD power-good: ${d.pd_power_good?'yes':'no'}${d.pd_power_good_override?' (ignored)':''} · Fuse fault: ${d.power_fault_asserted?'asserted':'clear'}${d.fuse_power_fault_override?' (ignored)':''} · PD reported current: ${Number(d.pd_contract_current_a||0).toFixed(2)} A (informational)${d.overcurrent_shutdown_override?' · Overcurrent: auto-retry (software shutdown ignored)':''}${d.winding_current_limit_override?' · Peak limit bypassed: '+Number(d.effective_current_peak_a??d.capabilities.current_limit_max_a).toFixed(3)+' A':''}${d.current_foldback_active?' · current reduced for temperature':''}`;
+ if(d.capabilities.protected_rail_voltage_supported){
+  const volts=d.protected_rail_voltage_v;
+  a.status.textContent+=' · Motor rail (VM) '+(Number.isFinite(volts)?volts.toFixed(2)+' V':'unavailable');
+ }
 }
 function disconnect(axis){const a=devices.get(axis);if(!a)return;a.enablePending=false;a.retryAt=0;a.last=null;a.seen=0;a.error=null;render(a);}
 const api={controlState,stallText,disconnect,receive(axis,d,send){if(d.type!=='telemetry')return;let a=devices.get(axis);if(!a){if(!d.capabilities?.power_arm_required)return;a=mount(axis);if(!a)return;devices.set(axis,a);}a.last=d.compact?{...a.last,...d}:d;a.seen=Date.now();a.send=send;tryEnable(a);render(a);}};

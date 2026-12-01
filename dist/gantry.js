@@ -281,7 +281,7 @@ if(typeof document!=='undefined'){
    $('currentNote').textContent=c.current_note||'Current availability depends on the connected board.';
    const voltage=a.last?.pd_voltage_measured,measured=live&&Number.isFinite(voltage)&&voltage>=0;
    $('pdVoltageMeasured').textContent=measured?`${voltage.toFixed(2)} V`:'Unavailable';
-   $('pdVoltageNote').textContent=measured?'Live measurement reported by the connected board.':'This board does not report measured PD voltage. Use GND → PD with a multimeter; the requested voltage is not a measurement.';
+   $('pdVoltageNote').textContent=c.protected_rail_voltage_supported?'The board measures the motor rail (VM) after the eFuse. Its reading appears under Motor power and phase current.':measured?'Live measurement reported by the connected board.':'This board does not report measured PD voltage. Use GND → PD with a multimeter; the requested voltage is not a measurement.';
   }
  }
  function render(){

@@ -1,0 +1,56 @@
+# NEMA23 WAGO Rev N · DRV8462
+
+This image targets the RP2040 board marked **REV N / PROTOTYPE** and **SPRING / 2.54mm**. It has two USB-C receptacles and a four-position KF208RA-2.54-4P motor terminal. The published PCB is version 1.4.27 and the driver is a TI DRV8462DDWR. [Board design](https://tscircuit.com/imrishabh18/nema-23-stepper-controller#files) · [Pinned circuit JSON](https://registry-api.tscircuit.com/package_files/get?package_release_id=8cff026e-34ab-465d-a41c-977395c7cd01&file_path=dist%2Findex%2Fcircuit.json)
+
+## Flash and identify
+
+1. Disconnect **PWR+DATA**. Hold the button marked **BOOT** (BOOTSEL) while plugging a USB data cable into **DATA**, then release the button. The RP2040 appears as **RPI-RP2**.
+2. Copy [motorcontrol-nema23-wago-drv8462.uf2](../../../dist/firmware/motorcontrol-nema23-wago-drv8462.uf2) to that drive. The board restarts automatically.
+3. Connect in the motor bench, or send `{"cmd":"status"}` followed by a newline over USB serial. Check for `board_id="rp2040_drv8462_nema23"`, `driver="DRV8462"`, a plausible `temperature_c`, and both `motor_enabled` and `power_armed` false. On DATA alone with the reservoir discharged, `protected_rail_voltage_v` should be close to zero. A `null` reading means the monitor could not supply a valid sample.
+
+## First powered check
+
+With both cables unplugged, identify each motor winding and follow the terminal numbers printed on the PCB.
+
+| Terminal | Winding lead |
+| --- | --- |
+| 1 | A− |
+| 2 | A+ |
+| 3 | B− |
+| 4 | B+ |
+
+Connect DATA to the host and a PD supply to PWR+DATA. The USB data mux gives the DATA port priority. The CH224A hardware can request 28 V before the RP2040 runs. The eFuse isolates the motor rail at boot.
+
+Set a peak current within the motor rating while stopped. The default winding limit is **1 A peak** after each boot. For a supply advertising 15 V, send the following commands one at a time and check each reply.
+
+```jsonl
+{"cmd":"set_pd_voltage","voltage":15}
+{"cmd":"status"}
+```
+
+When the state reads `Ready to arm motor power` and the temperature is below 55 °C, send `{"cmd":"arm_power"}`. A successful arm checks the protected-rail interlock and reads back the driver registers with the bridge disabled. The driver then sleeps until a motion command. Check for `power_armed=true`, `motor_enabled=false` and a VM reading consistent with the applied supply and diode drop. Compare VM with a meter on the first board. The single-stepper dashboard supplies the heartbeat for a short jog. Use **Disconnect motor power** or `{"cmd":"disarm_power"}` to finish.
+
+## Firmware and board signals
+
+| Function | Rev N wiring |
+| --- | --- |
+| Motor power | GP0 eFuse enable, GP1 active-low PD good, GP2 active-low eFuse fault, GP8 PD bus enable, I²C0 on GP4/5 |
+| Motion and interlock | GP20 STEP, GP21 DIR, GP6 wake, GP22 arm, GP23 active-low driver fault, GP24 shared eFuse PGOOD/TMP102 ALERT. External logic gates the bridge enable with GP22 and GP24. |
+| Driver SPI | SPI0 GP16 MISO, GP17 chip select, GP18 clock, GP19 MOSI. Mode 1, 1 MHz. |
+| Temperature and protected VM | I²C1 on GP26/27. TMP102 at 0x48, INA226 at 0x40. INA226 register 0x02 reads 1.25 mV/count at its input. The 20 kΩ / 10 kΩ divider gives a nominal **3.75 mV/count** at the motor rail. |
+| Winding currents | GP28/29, INA240A1 gain 20 and 10 mΩ shunts give 0.2 V/A about mid-supply. |
+| Indicators | Red/green/blue on GP25/10/11, buzzer on GP3. |
+
+The driver uses its 1/16-step indexer and external VREF. The 2.61 kΩ / 10 kΩ divider and nominal 0.66 V/A DDW gain give about 3.965 A peak at full scale. The 1 A setting programs CTRL11 to 0x3F. Rev N firmware verifies the fixed-current configuration with auto-torque, custom microstepping and silent step disabled. The optional AS5600 encoder is marked do-not-place. [TI DRV8462 datasheet](https://www.ti.com/lit/ds/symlink/drv8462.pdf) · [TI INA226 datasheet](https://www.ti.com/lit/ds/symlink/ina226.pdf)
+
+## Build
+
+From the repository root with Pico SDK 2.3.1, its TinyUSB submodule and an Arm GCC toolchain installed, run
+
+```sh
+cmake -S firmware-c -B build/nema23-wago -G Ninja \
+  -DPICO_BOARD=pico -DMOTOR_BOARD=nema23_drv8462 -DPICO_SDK_PATH="$PICO_SDK_PATH"
+cmake --build build/nema23-wago
+```
+
+The output is `build/nema23-wago/motorcontrol.uf2`. GitHub Actions publishes the same target as `motorcontrol-rp2040-nema23_drv8462`. Host tests cover the power and motion protocol, the DRV8462 register settings, and valid, missing and recovered voltage readings. USB enumeration, VM calibration and shaft motion on the Rev N assembly still require a physical board check.

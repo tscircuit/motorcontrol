@@ -1,5 +1,7 @@
 # NEMA23 DRV8452 native firmware
 
+For the NEMA23 WAGO board marked **REV N / PROTOTYPE**, use the [DRV8462 Rev N firmware and bring-up guide](boards/nema23-drv8462-1.4.27/README.md).
+
 Target: [imrishabh18/nema-23-stepper-controller](https://tscircuit.com/imrishabh18/nema-23-stepper-controller#schematic), published **1.3.2**, release `ce2edb82-bc7a-4eb3-9cbd-280f173e6dcd`. Source pin mapping, `usb-pd-power.tsx`, `passives.tsx` and README were retrieved from that exact release. This is a separate image from the DRV8825 controller.
 
 ```sh

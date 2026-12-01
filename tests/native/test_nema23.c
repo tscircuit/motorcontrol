@@ -105,6 +105,79 @@ static void arm(void) {
     assert(nema23_ready() && !fake_pins[22] && !fake_pins[6]);
     assert(spi_regs[5] == 6 && spi_regs[4] == 0x8f && spi_regs[0x10] == 0x10);
 }
+static cJSON *read_status(bool compact) {
+    output_length = 0;
+    status(compact);
+    cJSON *o = cJSON_Parse(output);
+    assert(o);
+    return o;
+}
+#ifdef MOTOR_BOARD_DRV8462
+static void check_vm(double expected) {
+    sample();
+    cJSON *o = read_status(true);
+    cJSON *volts = cJSON_GetObjectItem(o, "protected_rail_voltage_v");
+    if (expected < 0)
+        assert(cJSON_IsNull(volts));
+    else
+        assert(cJSON_IsNumber(volts) && fabs(volts->valuedouble - expected) < 1e-6);
+    assert(cJSON_IsNull(cJSON_GetObjectItem(o, "pd_voltage_measured")));
+    assert(temperature_valid && !fake_pins[0] && !fake_pins[22]);
+    cJSON_Delete(o);
+}
+#endif
+static void test_board_identity(void) {
+    setup();
+    cJSON *o = read_status(false);
+    cJSON *caps = cJSON_GetObjectItem(o, "capabilities");
+    const char *id = cJSON_GetStringValue(cJSON_GetObjectItem(o, "board_id"));
+    const char *driver = cJSON_GetStringValue(cJSON_GetObjectItem(o, "driver"));
+    assert(id && driver && nema23_current_code(1.0) == 63);
+#ifdef MOTOR_BOARD_DRV8462
+    assert(strcmp(id, "rp2040_drv8462_nema23") == 0 && strcmp(driver, "DRV8462") == 0);
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(caps, "protected_rail_voltage_supported")));
+    check_vm(0);
+    fake_vm_code = 4000;
+    check_vm(15);
+    fake_vm_present = false;
+    check_vm(-1);
+    fake_vm_present = true;
+    fake_vm_read_length = 1;
+    check_vm(-1);
+    fake_vm_read_length = 2;
+    fake_vm_id = 0x2190;
+    check_vm(-1);
+    fake_vm_id = 0x2260;
+    fake_vm_code = 0xffff;
+    check_vm(-1);
+    fake_vm_code = 3200;
+    check_vm(12);
+#else
+    assert(strcmp(id, "rp2040_drv8452_nema23") == 0 && strcmp(driver, "DRV8452") == 0);
+    assert(!cJSON_GetObjectItem(caps, "protected_rail_voltage_supported"));
+    assert(!cJSON_GetObjectItem(o, "protected_rail_voltage_v"));
+#endif
+    cJSON_Delete(o);
+}
+static void test_driver_modes(void) {
+    setup();
+    request20();
+    spi_regs[0x16] = 1;
+    spi_regs[0x28] = 0x88;
+    spi_regs[0x31] = 1;
+    arm();
+#ifdef MOTOR_BOARD_DRV8462
+    assert(spi_regs[0x16] == 0 && spi_regs[0x28] == 0x08 && spi_regs[0x31] == 0);
+    assert(spi_regs[0x0e] == 63);
+    assert(!nema23_prepare_motion());
+    spi_regs[0x28] |= 0x80;
+    fake_us += 100001;
+    nema23_poll(fake_us, true, 25);
+    assert(nema23_status().phase == POWER_LATCHED && !fake_pins[0] && !fake_pins[22]);
+#else
+    assert(spi_regs[0x16] == 1 && spi_regs[0x28] == 0x88 && spi_regs[0x31] == 1);
+#endif
+}
 static void test_current_overrides(void) {
     setup();
     assert(!nema23_status().ignore_overcurrent_shutdown && !nema23_status().ignore_winding_current_limit);
@@ -283,6 +356,8 @@ static void test_current_change_without_rail_cycle(void) {
     assert(spi_regs[0x0e] == nema23_current_code(1.5));
 }
 int main(void) {
+    test_board_identity();
+    test_driver_modes();
     test_current_change_without_rail_cycle();
     test_immediate_rearm();
     test_reporting_mode();
@@ -480,6 +555,6 @@ int main(void) {
     assert(!nema23_ready() && !fake_pins[0]);
     setup();
     assert(!nema23_status().ignore_pd_power_good);
-    puts("NEMA23: pins, immediate voltage requests/rearm, requested PD with non-blocking status, optional PG, explicit arm, SPI mode/readback, "
+    puts(DRIVER_NAME " NEMA23: pins, immediate voltage requests/rearm, requested PD with non-blocking status, optional PG, explicit arm, SPI mode/readback, "
          "foldback, thermal/power/USB latches, bounds and 0.2 V/A scaling passed");
 }

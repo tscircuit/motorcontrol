@@ -60,7 +60,7 @@ static void pause_locked(void) {
 static void halt_locked(void) {
     hold_at_end = false;
     gpio_put(ARM_PIN,
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
              0
 #else
              1
@@ -120,12 +120,12 @@ static void begin_locked(double initial, uint32_t target, bool fixed, bool defer
                (!fixed && !jogging ? 100000 : 0);
     gpio_put(DIR_PIN, state.direction > 0);
     if (!test) {
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_A4988)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_A4988)
         gpio_put(20, 1);
 #endif
         gpio_put(WAKE_PIN, 1);
         gpio_put(ARM_PIN,
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
                  1
 #else
                  0
