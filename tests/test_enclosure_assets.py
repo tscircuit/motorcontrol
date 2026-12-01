@@ -32,6 +32,75 @@ def face_crosses_xy(triangle, x, y):
 
 
 class EnclosureAssetsTest(unittest.TestCase):
+    def test_split_face_has_a_black_mask_supported_bolt_floors_and_a_hidden_inlay(self):
+        assets = ROOT / "dist/assets/nema17-flat-top-enclosure"
+        variant = json.loads((assets / "catalog.json").read_text())["split_face"]
+        preview = Links((ROOT / "dist/nema17-split-face.html").read_text()).urls
+        for name in variant.values():
+            self.assertIn(f"assets/{assets.name}/{name}", preview)
+        triangles = {}
+        for name in ("face", "body", "inlay"):
+            data = (assets / variant[name]).read_bytes()
+            triangles[name] = [[v[3:6], v[6:9], v[9:12]] for v in struct.iter_unpack("<12fH", data[84:])]
+
+        def levels(part, x, y):
+            return sorted({round(t[0][2], 2) for t in triangles[part]
+                           if max(p[2] for p in t) - min(p[2] for p in t) < 1e-5
+                           and face_crosses_xy(t, x, y)})
+
+        for x, y in ((0, 0), (8, 5), (-10, -4), (16, 0)):
+            self.assertEqual(levels("face", x, y), [11.98, 12.3])
+            self.assertEqual(levels("inlay", x, y), [11.58, 11.98])
+            self.assertEqual(levels("body", x, y), [10.9, 11.58])
+        for x, y in ((21.7, 0), (-21.7, 0), (0, 21.7), (0, -21.7)):
+            self.assertEqual(levels("inlay", x, y), [])
+            self.assertIn(11.98, levels("body", x, y))
+        for x in (-15.5, 15.5):
+            for y in (-15.5, 15.5):
+                for part in triangles:
+                    self.assertEqual(levels(part, x, y), [])
+                self.assertEqual(levels("face", x + 2.4, y), [7.8, 8.6])
+                self.assertEqual(levels("body", x + 2.4, y)[-1], 7.8)
+                self.assertEqual(levels("inlay", x + 5.0, y), [])
+        for x, y in ((-18.0, 11.5), (-14.9, -7.9)):
+            for part in triangles:
+                self.assertEqual(levels(part, x, y), [])
+            self.assertEqual(levels("inlay", x + 1.2, y), [])
+
+        # Register the artwork to the loose face, which is narrower than the
+        # assembled enclosure because the parting line crosses the edge chamfer.
+        art = ET.parse(assets / variant["artwork"]).getroot()
+        verts = [p for t in triangles["face"] for p in t]
+        for axis, key in enumerate(("width", "height")):
+            self.assertAlmostEqual(float(art.get(key).removesuffix("mm")),
+                                   max(p[axis] for p in verts) - min(p[axis] for p in verts), places=4)
+
+    def test_split_face_print_project_groups_only_the_two_spacer_materials(self):
+        assets = ROOT / "dist/assets/nema17-flat-top-enclosure"
+        variant = json.loads((assets / "catalog.json").read_text())["split_face"]
+        with zipfile.ZipFile(assets / variant["project"]) as archive:
+            config = ET.fromstring(archive.read("Metadata/model_settings.config"))
+            settings = json.loads(archive.read("Metadata/project_settings.config"))
+            model = ET.fromstring(archive.read("3D/3dmodel.model"))
+        self.assertEqual(settings["filament_type"], ["PETG", "PETG"])
+        self.assertEqual(settings["filament_colour"], ["#000000", "#FFFFFF"])
+        self.assertEqual(float(settings["layer_height"]), 0.08)
+        self.assertEqual(float(settings["initial_layer_print_height"]), 0.08)
+        groups = {}
+        for obj in config.findall("object"):
+            name = obj.find("metadata[@key='name']").get("value")
+            groups[name] = {
+                p.find("metadata[@key='source_file']").get("value"):
+                p.find("metadata[@key='extruder']").get("value") for p in obj.findall("part")
+            }
+        self.assertEqual(groups, {
+            "Top face": {"Top face.stl": "1"},
+            "Top spacer": {"Top spacer - black.stl": "1", "Top spacer - white.stl": "2"},
+            "Spacer tray r1": {"tscircuit-nema17-flat-top-spacer-r1.stl": "1"},
+        })
+        self.assertEqual(len(config.findall("plate")), 1)
+        self.assertEqual(len(model.findall("{*}build/{*}item")), 3)
+
     def test_nema23_print_plate_has_two_separate_parts_on_the_bed(self):
         assets = ROOT / "dist/assets/nema23-enclosure"
         catalog = json.loads((assets / "catalog.json").read_text())

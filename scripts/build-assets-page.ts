@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SiteHeader } from "../src/site-header";
 import { AssetsPage } from "../src/assets-page";
+import { SplitFacePage } from "../src/split-face-page";
 import { enclosureCatalogs } from "../src/enclosure-catalog";
 
 async function main(): Promise<void> {
@@ -12,6 +13,7 @@ async function main(): Promise<void> {
     const root = `dist/assets/${directory}`;
     const downloads = catalog.parts.flatMap((part) => [part.stl, part.step]);
     if (catalog.print_plate) downloads.push(catalog.print_plate);
+    if (catalog.split_face) downloads.push(...Object.values(catalog.split_face));
     for (const filename of downloads) {
       const bytes = await readFile(`${root}/${filename}`);
       assert.equal(
@@ -37,6 +39,10 @@ async function main(): Promise<void> {
     "<!doctype html>\n<!-- Generated from src/assets-page.tsx; edit the TSX source. -->\n" +
       renderToStaticMarkup(createElement(AssetsPage)) +
       "\n",
+  );
+  await writeFile(
+    "dist/nema17-split-face.html",
+    "<!doctype html>\n" + renderToStaticMarkup(createElement(SplitFacePage)) + "\n",
   );
 }
 

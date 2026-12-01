@@ -3,6 +3,7 @@ import {
   nema14EnclosureCatalog,
   nema17FlatTopEnclosureCatalog,
   nema23EnclosureCatalog,
+  splitFace,
 } from "./enclosure-catalog";
 import type { EnclosurePart } from "./enclosure-catalog";
 
@@ -114,6 +115,17 @@ function Nema17FlatTopEnclosureSection() {
         >
           Native CadQuery source and fit notes
         </a>
+      </p>
+      <h3 id="nema17-split-face" className="mt-5 text-sm font-semibold">Three-piece engraving variant · r4</h3>
+      <p className="mt-1 text-sm text-slate-600">
+        The four M3 bolts hold a removable black PETG face over the top spacer’s white inlay.
+        Cut the lettering through the face after printing. The lower tray is the same r1 part.
+      </p>
+      <p className="mt-3 flex flex-wrap gap-3 text-sm">
+        <a className={linkClass} href="nema17-split-face.html">Preview the three-piece assembly</a>
+        <a className={linkClass} href={"assets/nema17-flat-top-enclosure/" + splitFace.project} download>PETG print plate (3MF)</a>
+        <a className={linkClass} href={"assets/nema17-flat-top-enclosure/" + splitFace.step} download>Assembly STEP</a>
+        <a className={linkClass} href={"assets/nema17-flat-top-enclosure/" + splitFace.artwork} download>Engraving stencil (SVG)</a>
       </p>
     </section>
   );
