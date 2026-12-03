@@ -19,7 +19,9 @@ With both cables unplugged, identify each motor winding and follow the terminal 
 | 3 | B− |
 | 4 | B+ |
 
-Connect DATA to the host and a PD supply to PWR+DATA. The USB data mux gives the DATA port priority. The CH224A hardware can request 28 V before the RP2040 runs. The eFuse isolates the motor rail at boot.
+Connect the Mac or PC to **DATA** and a USB-PD supply to **PWR+DATA**. With the components facing you and the USB sockets along the top edge, DATA is on the left. The USB data mux gives that socket priority.
+
+Either socket can light the red **PWR** LED. It runs from the board’s 3.3 V logic supply. The charger feeds that supply through a separate regulator upstream of the motor eFuse. The CH224A hardware can request 28 V before the RP2040 runs. The eFuse keeps the motor rail off at boot. Check `power_armed` and `protected_rail_voltage_v` over USB to confirm motor power.
 
 Set a peak current within the motor rating while stopped. The default winding limit is **1 A peak** after each boot. For a supply advertising 15 V, send the following commands one at a time and check each reply.
 
