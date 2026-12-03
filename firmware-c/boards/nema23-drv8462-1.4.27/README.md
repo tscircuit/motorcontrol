@@ -53,4 +53,10 @@ cmake -S firmware-c -B build/nema23-wago -G Ninja \
 cmake --build build/nema23-wago
 ```
 
-The output is `build/nema23-wago/motorcontrol.uf2`. GitHub Actions publishes the same target as `motorcontrol-rp2040-nema23_drv8462`. Host tests cover the power and motion protocol, the DRV8462 register settings, and valid, missing and recovered voltage readings. USB enumeration, VM calibration and shaft motion on the Rev N assembly still require a physical board check.
+The output is `build/nema23-wago/motorcontrol.uf2`. GitHub Actions publishes the same target as `motorcontrol-rp2040-nema23_drv8462`. Host tests cover the power and motion protocol, the DRV8462 register settings, and valid, missing and recovered voltage readings.
+
+## Bench check · December 3, 2026
+
+One controller arrived with all 2 MiB of flash erased. After a verified BOOTSEL flash, it enumerated on macOS as **NEMA23 WAGO** over USB CDC. Three status reports identified firmware **1.0.17**, build `ce425f8ee4d4d911`, and board `rp2040_drv8462_nema23`. The TMP102 reported 19.625 °C. The INA226 reported 0.165–0.176 V at VM with the motor rail off. The winding limit was 1 A peak, both motor enable and power arm were false, and the firmware had issued no PD request.
+
+Powered driver SPI readback, VM comparison with a meter, winding-current calibration and shaft motion still need a powered bench check.
