@@ -2,6 +2,8 @@
 
 For the NEMA23 WAGO board marked **REV N / PROTOTYPE**, use the [DRV8462 firmware and bring-up guide](firmware-c/boards/nema23-drv8462-1.4.27/README.md). The earlier NEMA23 PCB 1.3.2 uses the DRV8452 image. The [native target directory](firmware-c/boards/README.md) lists all stepper boards, build selectors and USB identities. The sections below cover the dashboard and the legacy MicroPython migration reference.
 
+The [NEMA8 dual-USB-C bench firmware](firmware-c/nema8/) runs on the CH32X035F8U6 and controls its TMC2209 over a USB serial terminal.
+
 MicroPython motor-control firmware with a Web Serial dashboard. Motion and safety logic are separated from driver chips, board wiring, and MCU services so additional hardware can reuse the controller and protocol.
 
 [Get started](https://motorcontrol.tscircuit.com) · [Motor bench](https://motorcontrol.tscircuit.com/motor-bench.html) · [Porting guide](docs/architecture.md) · [Serial protocol](docs/protocol.md)
