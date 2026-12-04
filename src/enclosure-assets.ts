@@ -4,6 +4,7 @@ type StlPreview = {
     url: string,
     label: string,
     signal: AbortSignal,
+    fromBelow: boolean,
   ): Promise<void>;
 };
 
@@ -55,6 +56,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(
         download.href,
         row?.querySelector("h3")?.textContent ?? "enclosure",
         controller.signal,
+        button.dataset.enclosurePreview === "thermal-top",
       );
       if (controller.signal.aborted) return;
       status.textContent = "Drag to rotate · Scroll or pinch to zoom";

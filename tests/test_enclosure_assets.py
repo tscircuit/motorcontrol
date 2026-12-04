@@ -204,7 +204,7 @@ class EnclosureAssetsTest(unittest.TestCase):
         self.assertEqual(catalog["board_revision"], "1.0.58")
         self.assertEqual(catalog["footprint_mm"], [45.3, 45.32])
         self.assertEqual(catalog["mounting_pitch_mm"], 31)
-        self.assertEqual({part["id"] for part in catalog["parts"]}, {"top", "bottom"})
+        self.assertEqual({part["id"] for part in catalog["parts"]}, {"top", "thermal-top", "bottom"})
         bolts = [(x, y) for x in (-15.5, 15.5) for y in (-15.5, 15.5)]
         leds = [(-18.0, 11.5), (-14.9, -7.9)]  # D_PWR, D_STATUS on PCB v1.0.58
         for part in catalog["parts"]:
@@ -238,12 +238,31 @@ class EnclosureAssetsTest(unittest.TestCase):
                 # Bolt bores run through both parts.
                 for x, y in bolts:
                     self.assertFalse(any(face_crosses_xy(t, x, y) for t in triangles))
-                if part["id"] == "top":
+                if part["id"] in ("top", "thermal-top"):
                     # Assembly coordinates: PCB top at 5.0, flat top at 12.3.
                     self.assertAlmostEqual(min(v[2] for v in vertices), 5.0, places=4)
-                    # The roof is one 1.4 mm slab: flat outside, flat inside.
-                    for x, y in ((0, 0), (10, 5), (-10, 5), (18, 0), (0, -9), (-18, 0), (0, 18)):
+                    # Probe the roof outside the thermal boss footprint.
+                    for x, y in ((0, 0), (10, 5), (-10, 5), (18, 0), (-18, 0), (0, 18)):
                         self.assertEqual(levels(x, y), [10.9, 12.3])
+                    if part["id"] == "thermal-top":
+                        # The board package is centered at (4.30, -11.75), top z=6.20.
+                        # Check the paste face in the exported mesh, including its edges.
+                        face = [t for t in triangles if all(abs(v[2] - 6.40) < 1e-5 for v in t)]
+                        xy = [v for t in face for v in t]
+                        for axis, low, high in ((0, 2.80, 5.80), (1, -15.75, -7.75)):
+                            self.assertAlmostEqual(min(v[axis] for v in xy), low, places=4)
+                            self.assertAlmostEqual(max(v[axis] for v in xy), high, places=4)
+                        area = sum(abs((b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])) / 2
+                                   for a, b, c in face)
+                        self.assertAlmostEqual(area, 24.0, places=4)
+                        self.assertEqual(levels(4.30, -11.75), [6.40, 12.30])
+                        project = part["print_project"]
+                        self.assertIn(f"assets/nema17-flat-top-enclosure/{project}", links)
+                        self.assertEqual(hashlib.sha256((assets / project).read_bytes()).hexdigest(),
+                                         catalog["sha256"][project])
+                    else:
+                        self.assertEqual(levels(4.30, -11.75), [10.9, 12.3])
+                        self.assertEqual(levels(0, -9), [10.9, 12.3])
                     # Nothing stands above the top face.
                     self.assertAlmostEqual(max(v[2] for v in vertices), 12.3, places=4)
                     # A clear line of sight straight up from each LED...

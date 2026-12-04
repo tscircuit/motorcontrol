@@ -20,6 +20,45 @@ connector faces +X. STEP and STL downloads are in
 keep their assembly coordinates, so turn the cover over in the slicer and print
 it with the top face on the bed.
 
+## PPA-CF thermal cover (r1)
+
+This alternate top fits the r1 spacer tray. A solid boss projects 4.50 mm from
+the inner roof toward the DRV8825. Its flat 3.0 × 8.0 mm paste face is centered
+on the package at X = 4.30 mm, Y = −11.75 mm. The four screw-post feet seat on
+the PCB and set the assembled height. The outer roof, USB-C and JST openings,
+LED windows and screw seats follow the standard r2 cover.
+
+![Thermal cover underside and a section through the driver](../../docs/nema17-flat-top-enclosure/thermal-cover-r1.png)
+
+The PCB top is at Z = 5.00 mm. The model puts the driver top at Z = 6.20 mm
+and the contact face at Z = 6.40 mm, leaving **0.20 mm for paste**. The face
+fits inside the 4.4 × 9.7 mm molded package body, with a nominal 0.70 mm
+inset per side across the leads. The boss stays narrow for the first 1.0 mm,
+then flares into the roof. Its closest modeled neighbor is capacitor
+`C_PD_VBUS`, 1.63 mm away. See the [v1.0.58 board placement](https://api.tscircuit.com/package_files/get?package_file_id=69118d94-6f4f-4c4c-9a58-01fd1c622900)
+and the [TI DRV8825 PWP package drawing](https://www.ti.com/lit/ds/symlink/drv8825.pdf).
+
+Print the outer face down. The P2S 3MF uses Bambu PPA-CF, a 0.4 mm nozzle,
+0.10 mm layers after the 0.20 mm first layer, and 100% infill through the boss
+and roof. The STEP and STL use assembly coordinates.
+
+On the first unpowered fit, seat the four feet and check for clearance over
+the driver. Apply a small dab of electrically nonconductive thermal paste to
+the molded body, seat the lid and lift it to check for a centered transfer
+mark clear of the pins. The board model uses TI's 1.20 mm maximum package
+height. Actual package height, PCB bow and print tolerances affect the gap.
+Cooling performance requires a temperature comparison under the same motor
+load and ambient conditions.
+
+Rebuild this cover with the same CadQuery environment as the standard parts:
+
+```sh
+.venv-enclosure/bin/python mechanical/nema17-flat-top-enclosure/build-cad.py --thermal
+```
+
+The builder exports the thermal cover to `models/` and records its measured
+clearances in [thermal-cover-r1.json](reports/thermal-cover-r1.json).
+
 ## How it differs from the v4 enclosure
 
 The [v4 enclosure](../nema17-enclosure/) is 42 × 42 mm and leaves the PCB edge

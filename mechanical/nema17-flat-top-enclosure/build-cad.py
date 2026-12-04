@@ -9,6 +9,7 @@ motor connector faces +X.
 Writes STEP and STL to the ignored models/ folder next to this file and the
 design report to reports/.
 """
+import argparse
 import json
 import math
 import pathlib
@@ -61,6 +62,13 @@ USB_RECESS_WALL = 0.8    # wall left behind the overmold recess
 # The published 3D model of J1 sits 2.5 mm outboard of its own solder pads.
 # The pads decide where the real part lands, so shift the envelope back.
 J1_MODEL_DX = -2.5
+
+# Thermal variant, DRV8825PWPR (PWP-28) on the v1.0.58 board. The envelope
+# includes gull-wing leads. Only the 4.4 x 9.7 mm molded body receives paste.
+PASTE_GAP = 0.20
+CONTACT_W, CONTACT_L = 3.0, 8.0
+CONTACT_LAND_H = 1.0     # straight sides at the package before the 45° flare
+THERMAL_STEM = "tscircuit-nema17-thermal-cover-r1"
 
 VENTS = False            # True adds v4-style slots on the -X and -Y walls
 
@@ -229,8 +237,22 @@ def build_enclosure():
     return shell.clean(), reliefs
 
 
+def build_driver_boss():
+    lo, hi = ENV["DRIVER"]["min"], ENV["DRIVER"]["max"]
+    cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+    face_z = hi[2] + PASTE_GAP
+    shoulder_z = face_z + CONTACT_LAND_H
+    flare = CEILING - shoulder_z
+    tip = (cq.Workplane("XY", origin=(cx, cy, face_z))
+           .rect(CONTACT_W, CONTACT_L).extrude(CONTACT_LAND_H))
+    shoulder = (cq.Workplane("XY", origin=(cx, cy, shoulder_z)).rect(CONTACT_W, CONTACT_L)
+                .workplane(offset=flare).rect(CONTACT_W + 2 * flare, CONTACT_L + 2 * flare)
+                .loft(ruled=True))
+    return tip.union(shoulder).val()
+
+
 # ================================== checks ====================================
-def check(spacer, enclosure):
+def check(spacer, enclosure, *, thermal=False):
     pcb = outline(0, PCB_BOTTOM, PCB_TOP).val()
     problems = []
     for label, solid in (("spacer", spacer), ("enclosure", enclosure)):
@@ -239,6 +261,10 @@ def check(spacer, enclosure):
         if solid.intersect(pcb).Volume() > 1e-4:
             problems.append((label, "PCB", round(solid.intersect(pcb).Volume(), 4)))
         for name in ENV:
+            if thermal and label == "enclosure" and name == "DRIVER":
+                gap = solid.distance(env_box(name, 0))
+                assert abs(gap - PASTE_GAP) < 1e-6, ("driver gap", gap)
+                continue
             v = solid.intersect(env_box(name, CLEAR - 0.05)).Volume()
             if v > 1e-4:
                 problems.append((label, name, round(v, 4)))
@@ -278,8 +304,34 @@ def check(spacer, enclosure):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--thermal", action="store_true", help="build the PPA-CF thermal cover")
+    args = parser.parse_args()
     spacer = build_spacer()
     enclosure, reliefs = build_enclosure()
+    if args.thermal:
+        boss = build_driver_boss()
+        enclosure = enclosure.fuse(boss).clean()
+        check(spacer, enclosure, thermal=True)
+        neighbors = {name: boss.distance(env_box(name, 0)) for name in ENV if name != "DRIVER"}
+        nearest = min(neighbors, key=neighbors.get)
+        assert neighbors[nearest] >= CLEAR, (nearest, neighbors[nearest])
+        face = min(boss.Faces(), key=lambda f: f.Center().z)
+        assert abs(face.Area() - CONTACT_W * CONTACT_L) < 1e-6, "paste face area"
+        cq.exporters.export(enclosure, str(OUT / (THERMAL_STEM + ".step")))
+        cq.exporters.export(enclosure, str(OUT / (THERMAL_STEM + ".stl")), tolerance=0.02, angularTolerance=0.1)
+        report = {
+            "board": "imrishabh18/rp2040-motor-controller v1.0.58",
+            "driver": "DRIVER (DRV8825PWPR)",
+            "contact_center_xy_mm": [round(face.Center().x, 3), round(face.Center().y, 3)],
+            "contact_size_mm": [CONTACT_W, CONTACT_L],
+            "driver_top_z_mm": ENV["DRIVER"]["max"][2], "contact_face_z_mm": round(face.Center().z, 3),
+            "paste_gap_mm": PASTE_GAP, "projection_below_ceiling_mm": round(CEILING - face.Center().z, 3),
+            "nearest_other_component_to_boss": nearest, "clearance_to_it_mm": round(neighbors[nearest], 3),
+        }
+        (ROOT / "reports" / "thermal-cover-r1.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(json.dumps(report, indent=2))
+        return
     top_area = check(spacer, enclosure)
 
     # Both parts stay in assembly coordinates, like the other enclosures here.

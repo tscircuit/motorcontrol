@@ -1,8 +1,9 @@
 export type EnclosurePart = {
-  id: "top" | "bottom";
+  id: "top" | "bottom" | "thermal-top";
   title: string;
   stl: string;
   step: string;
+  print_project?: string;
   notes: string;
   height_mm: number;
   footprint_mm?: readonly [number, number];
@@ -73,6 +74,15 @@ export const nema17FlatTopEnclosureCatalog: EnclosureCatalog = {
       height_mm: 7.3,
     },
     {
+      id: "thermal-top",
+      title: "PPA-CF thermal cover",
+      stl: "tscircuit-nema17-thermal-cover-r1.stl",
+      step: "tscircuit-nema17-thermal-cover-r1.step",
+      print_project: "tscircuit-nema17-thermal-cover-r1-p2s.3mf",
+      notes: "Use with the r1 spacer tray. A 3 × 8 mm face sits 0.20 mm above the modeled DRV8825 for thermal paste. Check paste transfer on the first fit. The P2S project prints outer face down with solid infill.",
+      height_mm: 7.3,
+    },
+    {
       id: "bottom",
       title: "Spacer tray",
       stl: "tscircuit-nema17-flat-top-spacer-r1.stl",
@@ -87,6 +97,12 @@ export const nema17FlatTopEnclosureCatalog: EnclosureCatalog = {
       "9b7d5012a736aa4b6d6d018c97d63d4549ba569ddbc59a35b37cc2ddc9bfee86",
     "tscircuit-nema17-flat-top-cover-r2.step":
       "ec438c59fa6292044c7be91bae073b6af48580417b1af482bec8c72502333af2",
+    "tscircuit-nema17-thermal-cover-r1.stl":
+      "626f6f7aab4356ea4673a60b238556f4bc980a5b375f4de06d2ff02bf13b142f",
+    "tscircuit-nema17-thermal-cover-r1.step":
+      "2fa22499ca7d32ab298a2518f0461cf8945f04e3934aae97c24bee804a77a07c",
+    "tscircuit-nema17-thermal-cover-r1-p2s.3mf":
+      "1c9c92939598e87c68f96eb28c7324643e3e9f38e15f3d58e49a2e467e0f0a84",
     "tscircuit-nema17-flat-top-spacer-r1.stl":
       "4f6b705398dc0cf50fad03dd77048b52820633001bafeeec190b53974fb1e0ee",
     "tscircuit-nema17-flat-top-spacer-r1.step":

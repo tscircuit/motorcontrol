@@ -112,7 +112,9 @@ backface spacers, enclosure STEP and STL files, and rotatable previews.
 The [NEMA17 flat-top enclosure](mechanical/nema17-flat-top-enclosure/) is a
 spacer tray and cover for PCB v1.0.58 with a single flat top face, side-facing
 USB-C and JST openings, and a top hole and side-wall notch for each LED. It walls in the PCB edge, so
-it measures 45.3 × 45.32 mm. Physical fit is not yet verified.
+it measures 45.3 × 45.32 mm. The optional [PPA-CF thermal cover](mechanical/nema17-flat-top-enclosure/#ppa-cf-thermal-cover-r1)
+leaves a nominal 0.20 mm paste gap over the DRV8825. Physical fit and thermal
+performance remain unverified.
 
 The [NEMA14 WAGO enclosure](mechanical/nema14-enclosure/) has a 35.2 × 35.2 mm
 motor interface, two USB-C plug collars, an open WAGO service bay, and a bottom
