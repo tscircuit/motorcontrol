@@ -65,4 +65,8 @@ With the Mac on DATA and a charger on PWR+DATA, USB stayed connected. The CH224A
 
 During a charger-only check with the FNB58 OUT socket empty, the YMX source offered 9 V and 15 V on the meter’s PD Trigger screen. An initial 5.03 V capture had an unconfirmed connection from OUT to PWR+DATA. With the full path subsequently confirmed (YMX to IN, OUT to PWR+DATA, Mac to DATA) and PD COM off, turning over the plug at the meter’s IN socket brought the measured supply from near zero to 20.07 V. The firmware had issued no new voltage or motion command during that transition.
 
-Powered driver SPI readback, winding-current calibration and shaft motion remain unverified on this unit.
+After a RUN restart, the controller’s own 15 V request brought the FNB58 from 20.07 V to 15.07 V. The CH224A reported PD active and 3 A available, and its power-good output was asserted. With the input settled, the arm check passed at 14.66 V on the protected rail. The winding limit was 1 A peak, with stop-on-fault and the PD power-good check enabled for the test.
+
+The controller completed four full steps forward and four reverse at 10 full steps/s, issuing 64 STEP pulses in each direction. Its position counter went from 0 to 4 and back to 0 with zero pulse underruns. All six samples taken with the bridge enabled had verified DRV8462 register readback, 14.52–14.55 V on the protected rail, and clear driver and eFuse fault signals. The FNB58 measured 14.99–15.08 V from arming through the moves. The operator heard the enclosed motor. The shaft was out of view, so its physical travel remains unconfirmed.
+
+The test finished stopped and disarmed. After a 5 V request, the FNB58 measured 5.03 V at the input and the INA226 read 0.176 V on the isolated motor rail. Winding-current calibration remains open.
