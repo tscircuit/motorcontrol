@@ -19,7 +19,7 @@ With both cables unplugged, identify each motor winding and follow the terminal 
 | 3 | B− |
 | 4 | B+ |
 
-Connect the Mac or PC to **DATA** and a USB-PD supply to **PWR+DATA**. With the components facing you and the USB sockets along the top edge, DATA is on the left. The USB data mux gives that socket priority.
+Connect the Mac or PC to **DATA** and a USB-PD supply to **PWR+DATA**. With the components facing you and the USB sockets along the top edge, DATA is on the left. The Mac can see the controller through either socket when it is the only cable. With both sockets powered, the USB data mux selects DATA. If attaching the charger makes the controller disappear, check which socket holds each cable.
 
 Either socket can light the red **PWR** LED. It runs from the board’s 3.3 V logic supply. The charger feeds that supply through a separate regulator upstream of the motor eFuse. The CH224A hardware can request 28 V before the RP2040 runs. The eFuse keeps the motor rail off at boot. Check `power_armed` and `protected_rail_voltage_v` over USB to confirm motor power.
 
@@ -61,4 +61,6 @@ The output is `build/nema23-wago/motorcontrol.uf2`. GitHub Actions publishes the
 
 One controller arrived with all 2 MiB of flash erased. After a verified BOOTSEL flash, it enumerated on macOS as **NEMA23 WAGO** over USB CDC. Three status reports identified firmware **1.0.17**, build `ce425f8ee4d4d911`, and board `rp2040_drv8462_nema23`. The TMP102 reported 19.625 °C. The INA226 reported 0.165–0.176 V at VM with the motor rail off. The winding limit was 1 A peak, both motor enable and power arm were false, and the firmware had issued no PD request.
 
-Powered driver SPI readback, VM comparison with a meter, winding-current calibration and shaft motion still need a powered bench check.
+With the Mac on DATA and a charger on PWR+DATA, USB stayed connected. The CH224A accepted a 15 V request, asserted power-good and reported 3 A available. The motor remained disabled during the arm attempt. The eFuse fault input asserted and the protected-rail interlock stayed low. The four INA226 samples during the one-second startup window were 0.169–0.173 V. The firmware reported `eFuse fault remains asserted after enable` and isolated the rail. The controller reported zero STEP pulses and 20.625 °C. The voltage at the controller’s USB-PD input still needs an independent measurement.
+
+Powered driver SPI readback, winding-current calibration and shaft motion remain unverified on this unit.
