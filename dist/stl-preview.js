@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "./vendor/three/OrbitControls.js";
 import { STLLoader } from "./vendor/three/STLLoader.js";
 
-export async function showStl(host, url, label, signal) {
+export async function showStl(host, url, label, signal, fromBelow = false) {
   signal.throwIfAborted();
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`STL: HTTP ${response.status}`);
@@ -23,12 +23,12 @@ export async function showStl(host, url, label, signal) {
   scene.add(new THREE.Mesh(geometry, material));
   scene.add(new THREE.HemisphereLight(0xffffff, 0x60718a, 2.3));
   const key = new THREE.DirectionalLight(0xffffff, 2.2);
-  key.position.set(-1, -2, 4);
+  key.position.set(-1, -2, fromBelow ? -4 : 4);
   scene.add(key);
 
   const camera = new THREE.PerspectiveCamera(34, 1, radius / 100, radius * 40);
   camera.up.set(0, 0, 1);
-  camera.position.set(1, -1.35, 1.45).setLength(radius * 3.5);
+  camera.position.set(1, -1.35, fromBelow ? -1.75 : 1.45).setLength(radius * 3.5);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.minDistance = radius * 1.25;
   controls.maxDistance = radius * 10;

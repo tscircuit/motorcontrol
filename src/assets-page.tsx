@@ -33,6 +33,11 @@ function EnclosurePartRow({
         <a className={linkClass} href={root + part.step} download>
           STEP · {part.title}
         </a>
+        {part.print_project && (
+          <a className={linkClass} href={root + part.print_project} download>
+            P2S print project · 3MF
+          </a>
+        )}
         <button
           type="button"
           className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm hover:bg-slate-50"

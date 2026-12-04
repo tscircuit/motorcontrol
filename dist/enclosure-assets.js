@@ -32,7 +32,7 @@ for (const button of document.querySelectorAll("[data-enclosure-preview]")) {
         try {
             const moduleUrl = "./stl-preview.js";
             const { showStl } = (await import(moduleUrl));
-            await showStl(host, download.href, row?.querySelector("h3")?.textContent ?? "enclosure", controller.signal);
+            await showStl(host, download.href, row?.querySelector("h3")?.textContent ?? "enclosure", controller.signal, button.dataset.enclosurePreview === "thermal-top");
             if (controller.signal.aborted)
                 return;
             status.textContent = "Drag to rotate · Scroll or pinch to zoom";

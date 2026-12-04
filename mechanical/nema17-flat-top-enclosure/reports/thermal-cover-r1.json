@@ -1,0 +1,18 @@
+{
+  "board": "imrishabh18/rp2040-motor-controller v1.0.58",
+  "driver": "DRIVER (DRV8825PWPR)",
+  "contact_center_xy_mm": [
+    4.3,
+    -11.75
+  ],
+  "contact_size_mm": [
+    3.0,
+    8.0
+  ],
+  "driver_top_z_mm": 6.2,
+  "contact_face_z_mm": 6.4,
+  "paste_gap_mm": 0.2,
+  "projection_below_ceiling_mm": 4.5,
+  "nearest_other_component_to_boss": "C_PD_VBUS",
+  "clearance_to_it_mm": 1.629
+}
