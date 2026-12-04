@@ -6,13 +6,19 @@ uint16_t fake_registers[4] = {25 * 256, 0x60c0, 60 * 256, 75 * 256};
 char output[32768];
 size_t output_length;
 static uint8_t selected_register;
+#ifdef MOTOR_BOARD_DRV8462
+static uint16_t fake_vm_id = 0x2261, fake_vm_code;
+static uint8_t fake_vm_reg;
+static bool fake_vm_present = true;
+static int fake_vm_read_length = 2;
+#endif
 static motor_status_t fake_motor = {.mode = STOPPED, .factor = 1};
 settings_t settings = {.name = "Native test", .threshold = 65, .stall_sensitivity = 35};
 uint64_t time_us_64(void) { return fake_us; }
 void sleep_us(uint32_t us) { fake_us += us; }
 void sleep_ms(uint32_t ms) { fake_us += ms * 1000; }
 int gpio_get(uint pin) {
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     if (pin == 24)
         return fake_pins[pin] && fake_pins[0];
 #endif
@@ -25,9 +31,18 @@ void gpio_set_function(uint pin, uint function) {}
 void gpio_pull_up(uint pin) {}
 int i2c_write_timeout_us(int bus, uint8_t address, const uint8_t *data, size_t n, bool nostop,
                          uint32_t timeout) {
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     if (bus == i2c0)
         return fake_pd_write(address, data, n);
+#ifdef MOTOR_BOARD_DRV8462
+    if (address == 0x40) {
+        assert(bus == i2c1 && n == 1 && nostop);
+        fake_vm_reg = data[0];
+        assert(fake_vm_reg == 0xff || fake_vm_reg == 0x02);
+        return fake_vm_present ? 1 : -1;
+    }
+#endif
+    assert(address == 0x48);
 #endif
     selected_register = data[0];
     if (n == 3)
@@ -36,9 +51,19 @@ int i2c_write_timeout_us(int bus, uint8_t address, const uint8_t *data, size_t n
 }
 int i2c_read_timeout_us(int bus, uint8_t address, uint8_t *data, size_t n, bool nostop,
                         uint32_t timeout) {
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     if (bus == i2c0)
         return fake_pd_read(address, data, n);
+#ifdef MOTOR_BOARD_DRV8462
+    if (address == 0x40) {
+        assert(bus == i2c1 && n == 2 && !nostop && fake_vm_present);
+        uint16_t value = fake_vm_reg == 0xff ? fake_vm_id : fake_vm_code;
+        data[0] = value >> 8;
+        data[1] = value;
+        return fake_vm_reg == 0x02 ? fake_vm_read_length : 2;
+    }
+#endif
+    assert(address == 0x48);
 #endif
     data[0] = fake_registers[selected_register] >> 8;
     data[1] = fake_registers[selected_register];
@@ -115,14 +140,14 @@ void motor_init(void) {}
 void motor_stop(void) {
     fake_motor.mode = STOPPED;
     fake_motor.enabled = false;
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     gpio_put(22, 0);
     gpio_put(6, 0);
 #endif
 }
 bool motor_start(int factor, int direction, double speed, double acceleration, uint32_t steps,
                  bool fixed, bool defer, bool jogging, bool hold_position) {
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     assert(nema23_status().spi_valid && fake_pins[6] && fake_pins[0]);
     gpio_put(22, 1);
 #endif
@@ -159,7 +184,7 @@ bool motor_test(uint32_t pulses, double hz) {
         return false;
     fake_motor.mode = DIAGNOSTIC;
     fake_motor.enabled = false;
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     gpio_put(22, 0);
     gpio_put(6, 0);
 #endif
@@ -167,6 +192,6 @@ bool motor_test(uint32_t pulses, double hz) {
 }
 motor_status_t motor_status(void) { return fake_motor; }
 
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847)
 void current_capture_analyze(void) {}
 #endif

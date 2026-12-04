@@ -1,4 +1,5 @@
 #include "nema23.h"
+#include "board.h"
 #ifdef NEMA23_HOST_TEST
 #include "nema23_test_platform.h"
 #else
@@ -76,19 +77,23 @@ static bool spi_read(uint8_t reg, uint8_t *value) {
     int n = spi_write_read_blocking(spi0, tx, rx, 2);
     gpio_put(17, 1);
     sleep_us(1);
-    state.driver_status = rx[0] & 0x3f;
     if (n != 2 || (rx[0] & 0xc0) != 0xc0)
         return false;
+    state.driver_status = rx[0] & 0x3f;
     *value = rx[1];
     return true;
 }
+static bool spi_matches(uint8_t reg, uint8_t value) {
+    uint8_t actual;
+    return spi_read(reg, &actual) && actual == value;
+}
 static bool spi_write_verify(uint8_t reg, uint8_t value) {
-    uint8_t tx[2] = {reg, value}, rx[2], actual;
+    uint8_t tx[2] = {reg, value}, rx[2];
     gpio_put(17, 0);
     int n = spi_write_read_blocking(spi0, tx, rx, 2);
     gpio_put(17, 1);
     sleep_us(1);
-    return n == 2 && (rx[0] & 0xc0) == 0xc0 && spi_read(reg, &actual) && actual == value;
+    return n == 2 && (rx[0] & 0xc0) == 0xc0 && spi_matches(reg, value);
 }
 uint8_t nema23_current_code(double peak_a) {
     double steps = floor(peak_a / NEMA23_FULL_SCALE_A * 256);
@@ -126,19 +131,33 @@ bool nema23_driver_fault(void) {
         return true;
     return !driver_faults_acceptable();
 }
-static bool verify_driver(void) {
-    const uint8_t regs[] = {0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0c, 0x0e, 0x10};
-    const uint8_t values[] = {0x8f, 0x06, control3(), control4(), 0x00, 0x20, 0x10, expected_current, 0x10};
-    for (unsigned i = 0; i < sizeof(regs); ++i) {
-        uint8_t v;
-        if (!spi_read(regs[i], &v) || v != values[i])
+static bool driver_registers(bool configure) {
+    /* Unlock first. Keep EN_OUT low while configuring, then verify its running
+       value after the caller enables it with the external ARM pin still low. */
+    const struct { uint8_t reg, value; } settings[] = {
+        {0x06, control3()}, {0x04, configure ? 0x0f : 0x8f}, {0x05, 0x06},
+        {0x07, control4()}, {0x08, 0x00}, {0x09, 0x20}, {0x0c, 0x10},
+        {0x0d, 0x00}, {0x0e, expected_current}, {0x0f, 0x20}, {0x10, 0x10},
+#ifdef MOTOR_BOARD_DRV8462
+        {0x16, 0x00}, /* CUSTOM_CTRL1: use the built-in microstep table. */
+        {0x28, 0x08}, /* ATQ_CTRL10: disable auto-torque; CTRL11 sets current. */
+        {0x31, 0x00}, /* SS_CTRL1: disable silent step for ripple-control stall sensing. */
+#endif
+    };
+    for (unsigned i = 0; i < sizeof(settings) / sizeof(settings[0]); ++i) {
+        uint8_t reg = settings[i].reg, value = settings[i].value;
+        bool ok = configure ? spi_write_verify(reg, value) : spi_matches(reg, value);
+        if (!ok)
             return false;
     }
-    return driver_faults_acceptable();
+    return true;
+}
+static bool verify_driver(void) {
+    return driver_registers(false) && driver_faults_acceptable();
 }
 const char *nema23_prepare_motion(void) {
     if (!nema23_ready())
-        return "Motor power is not armed";
+        return "Motor power is not ready";
     stall_enabled = false;
     state.stall_valid = state.stall_suspected = false;
     low_torque_since = last_stall_sample = 0;
@@ -146,15 +165,14 @@ const char *nema23_prepare_motion(void) {
     gpio_put(6, 1);
     sleep_us(1500);
     if (clear_on_arm) {
-        /* Clear power-up/previous latched diagnostics only on an explicit arm,
-           never as part of an ordinary motion start. CLR_FLT self-clears. */
+        /* Clear old diagnostics once when bringing up the rail. CLR_FLT self-clears. */
         uint8_t tx[2] = {0x06, (uint8_t)(control3() | 0x80)}, rx[2], actual;
         gpio_put(17, 0);
         int n = spi_write_read_blocking(spi0, tx, rx, 2);
         gpio_put(17, 1);
         sleep_us(1);
         if (n != 2 || (rx[0] & 0xc0) != 0xc0 || !spi_read(0x06, &actual) || actual != control3()) {
-            latch("DRV8452 explicit fault clear failed");
+            latch(DRIVER_NAME " explicit fault clear failed");
             return state.fault;
         }
         clear_on_arm = false;
@@ -163,17 +181,13 @@ const char *nema23_prepare_motion(void) {
        smart-tune ripple decay, optional OCP auto-retry and latched OTSD, no automatic interpolation,
        torque automation. Stall monitoring is enabled only after motion warmup. */
     expected_current = nema23_current_code(nema23_effective_current());
-    const uint8_t regs[] = {0x06, 0x04, 0x05, 0x07, 0x08, 0x09, 0x0c, 0x0d, 0x0e, 0x0f, 0x10};
-    const uint8_t values[] = {control3(), 0x0f, 0x06, control4(), 0x00, 0x20, 0x10, 0x00, expected_current, 0x20, 0x10};
-    for (unsigned i = 0; i < sizeof(regs); ++i) {
-        if (!spi_write_verify(regs[i], values[i])) {
-            latch("DRV8452 SPI configuration failed");
-            return state.fault;
-        }
+    if (!driver_registers(true)) {
+        latch(DRIVER_NAME " SPI configuration failed");
+        return state.fault;
     }
     /* EN_OUT alone cannot energize coils: external ARM remains low. */
     if (!spi_write_verify(0x04, 0x8f) || !verify_driver()) {
-        latch("DRV8452 fault or SPI readback failed");
+        latch(DRIVER_NAME " fault or SPI readback failed");
         return state.fault;
     }
     state.spi_valid = true;
@@ -306,7 +320,7 @@ const char *nema23_set_current(double peak_a) {
     if (!isfinite(peak_a) || peak_a < 0.1 || peak_a > NEMA23_FULL_SCALE_A)
         return "Peak winding current must be 0.1-3.965 A";
     /* Sleep the stopped driver, but retain the unchanged motor supply. The
-       next explicit arm verifies the new DAC setting without cycling the rail.
+       next power check verifies the new DAC setting without cycling the rail.
        Other phases retain their pending voltage request or fault state. */
     if (state.phase == POWER_READY) {
         gpio_put(22, 0);
@@ -322,8 +336,10 @@ const char *nema23_set_current(double peak_a) {
 }
 uint32_t nema23_rearm_remaining_ms(void) { return 0; }
 const char *nema23_arm(bool valid, double temperature) {
+    if (state.phase == POWER_READY || state.phase == POWER_ENERGIZING)
+        return NULL; /* Older clients may still send arm_power. */
     if (!valid || temperature >= 55)
-        return "Arming requires a valid temperature below 55 C";
+        return "Motor power requires a valid temperature below 55 C";
     if (!state.request_sent || state.requested_voltage < 9 || state.phase == POWER_REQUESTING)
         return "Request motor voltage first";
     if (pg_missing())
@@ -345,10 +361,10 @@ nema23_status_t nema23_status(void) { return state; }
 const char *nema23_phase_name(void) {
     const char *names[] = {"Motor rail off",
                            "Requesting motor voltage",
-                           "Ready to arm motor power",
+                           "Preparing motor power",
                            "Waiting for protected rail",
-                           "Motor power armed",
-                           "Fault latched: re-arm required"};
+                           "Motor power ready",
+                           "Power fault: request voltage again after correcting the fault"};
     return names[state.phase];
 }
 void nema23_poll(uint64_t now, bool valid, double temperature) {
@@ -385,6 +401,16 @@ void nema23_poll(uint64_t now, bool valid, double temperature) {
         state.phase = state.requested_voltage == 5 ? POWER_OFF : POWER_CONTRACT;
         if (state.phase == POWER_OFF)
             gpio_put(8, 0);
+        return;
+    }
+    if (state.phase == POWER_CONTRACT) {
+        if (pg_missing())
+            return; /* Strict PG mode waits for the source after a voltage change. */
+        const char *error = nema23_arm(valid, temperature);
+        if (error) {
+            latch(error);
+            return;
+        }
     }
     bool armed = state.phase == POWER_READY || state.phase == POWER_ENERGIZING;
     if (armed) {
@@ -396,7 +422,7 @@ void nema23_poll(uint64_t now, bool valid, double temperature) {
             const char *warning = pg_missing() ? "PD power-good missing" :
                 !gpio_get(24) ? "Hardware power/temperature interlock active; shaft motion unverified" :
                 fuse_fault() ? "eFuse fault reported" :
-                !gpio_get(23) ? "DRV8452 fault reported" : NULL;
+                !gpio_get(23) ? DRIVER_NAME " fault reported" : NULL;
             if (warning && warning != state.warning) capture_fault();
             state.warning = warning;
             if (warning && state.stop_on_fault &&

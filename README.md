@@ -1,6 +1,6 @@
 # Motor driver firmware
 
-**All three retained board generations have separate native C targets.** See the [firmware target directory](firmware-c/boards/README.md): second-generation NEMA17/DRV8847, latest NEMA17/DRV8825 (PCB 1.0.42), and NEMA23/DRV8452 (PCB 1.3.2). The oldest ordered NEMA17 board is retired. The latest NEMA17 target remains the default and retains its existing behavior. Build and flash the matching UF2 using the [native installation guide](firmware-c/README.md). All targets use the existing public dashboard and gantry protocol. The sections below describe retained MicroPython firmware as a migration reference.
+For the NEMA23 WAGO board marked **REV N / PROTOTYPE**, use the [DRV8462 firmware and bring-up guide](firmware-c/boards/nema23-drv8462-1.4.27/README.md). The earlier NEMA23 PCB 1.3.2 uses the DRV8452 image. The [native target directory](firmware-c/boards/README.md) lists all stepper boards, build selectors and USB identities. The sections below cover the dashboard and the legacy MicroPython migration reference.
 
 MicroPython motor-control firmware with a Web Serial dashboard. Motion and safety logic are separated from driver chips, board wiring, and MCU services so additional hardware can reuse the controller and protocol.
 

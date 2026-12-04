@@ -1,41 +1,136 @@
-const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {controlState}=require('../dist/board-controls.js');
-const d={type:'telemetry',motion_mode:'stopped',motor_enabled:false,motor_power_ready:false,pd_request_sent:true,pd_voltage_requested:20,pd_power_good:true,temperature_c:25,power_state:'Ready to arm motor power',current_limit_peak_a:1,capabilities:{power_arm_required:true,current_limit_supported:true,current_limit_max_a:3.965,power_note:'Wait for contract, then arm'}};
-assert.equal(controlState({...d,pd_power_good:false,pd_power_good_override:true},Date.now()).canArm,true);
-const now=Date.now();assert.equal(controlState(d,now,now).canArm,true);
-for(const change of [{motor_enabled:true},{restarting:true}])assert.equal(controlState({...d,...change},now,now).canArm,false);
-for(const change of [{temperature_c:55},{pd_request_sent:false},{pd_power_good:false},{power_fault_asserted:true},{power_state:'Discharging motor rail (12 s)'}])assert.equal(controlState({...d,...change},now,now).canArm,true);
-assert.equal(controlState(d,now-2000,now).canArm,false);assert.equal(controlState({...d,capabilities:{}},now,now).supported,false);
-function node(tag){return {tag,children:[],hidden:false,disabled:false,value:'',append(...items){this.children.push(...items);},setAttribute(){},addEventListener(k,f){this[k]=f;},querySelectorAll(){return [];}};}
-const parent=node('div'),calls=[];const sandbox={window:{document:{createElement:node,getElementById:id=>id==='hardwareX'?parent:null},setInterval(){}},Date,console};vm.createContext(sandbox);vm.runInContext(fs.readFileSync('dist/board-controls.js','utf8'),sandbox);
-const send=async(cmd,fields)=>{calls.push({cmd,fields});};sandbox.window.BoardControls.receive('X',d,send);
-const panel=parent.children[0],arm=panel.children.find(x=>x.textContent==='Enable motor power'),apply=panel.children.find(x=>x.textContent==='Apply current limit'),input=panel.children.find(x=>x.tag==='label').children[0];
-assert.equal(panel.hidden,false);assert.equal(arm.disabled,false);assert.equal(input.value,'1');
-(async()=>{arm.click();await new Promise(r=>setImmediate(r));assert.equal(calls[0].cmd,'arm_power');const pg=panel.children.filter(x=>x.tag==='label')[1].children[0];pg.checked=true;pg.change();await new Promise(r=>setImmediate(r));assert.equal(calls.find(x=>x.cmd==='set_pd_power_good_override').fields.enabled,true);input.value='1.5';input.input();apply.click();await new Promise(r=>setImmediate(r));assert.deepEqual(JSON.parse(JSON.stringify(calls.find(x=>x.cmd==='set_current_limit').fields)),{peak_a:1.5});sandbox.window.BoardControls.receive('X',{...d,motor_enabled:true},send);assert.equal(arm.disabled,true);assert.equal(apply.disabled,true);sandbox.window.BoardControls.receive('X',{...d,pd_request_sent:false,pd_voltage_requested:5},send);arm.click();await new Promise(r=>setImmediate(r));assert.equal(calls.at(-2).cmd,'set_pd_voltage');assert.equal(calls.at(-2).fields.voltage,20);sandbox.window.BoardControls.receive('X',d,send);await new Promise(r=>setImmediate(r));assert.equal(calls.at(-2).cmd,'arm_power');sandbox.window.BoardControls.receive('X',{...d,power_state:'Negotiating PD contract'},send);arm.click();sandbox.window.BoardControls.disconnect('X');const count=calls.length;sandbox.window.BoardControls.receive('X',d,send);await new Promise(r=>setImmediate(r));assert.equal(calls.length,count,'Reconnect must not resume queued power enable');assert.equal(arm.disabled,false);const fuseLabel=panel.children.filter(x=>x.tag==='label')[2],fuse=fuseLabel.children[0];assert.equal(fuseLabel.hidden,true);const fuseD={...d,capabilities:{...d.capabilities,fuse_power_fault_override_supported:true},power_fault_asserted:true,fuse_power_fault_override:false};sandbox.window.BoardControls.receive('X',fuseD,send);assert.equal(fuseLabel.hidden,false);assert.equal(fuse.checked,false);const beforeFuse=calls.length;fuse.checked=true;fuse.change();await new Promise(r=>setImmediate(r));assert.equal(calls[beforeFuse].cmd,'set_fuse_power_fault_override');assert.equal(calls[beforeFuse].fields.enabled,true);assert.equal(calls.slice(beforeFuse).some(c=>c.cmd==='arm_power'),false);sandbox.window.BoardControls.receive('X',{...fuseD,fuse_power_fault_override:true},send);assert.equal(fuse.checked,true);assert.match(panel.children.find(x=>x.className==='powerStatus').textContent,/Fuse fault: asserted \(ignored\)/);sandbox.window.BoardControls.receive('X',{...fuseD,motor_enabled:true},send);assert.equal(fuse.disabled,true);const labels=panel.children.filter(x=>x.tag==='label'),ocpLabel=labels[3],windingLabel=labels[4],ocp=ocpLabel.children[0],winding=windingLabel.children[0];assert.equal(ocpLabel.hidden,true);assert.equal(windingLabel.hidden,true);
-const currentD={...d,capabilities:{...d.capabilities,overcurrent_shutdown_override_supported:true,winding_current_limit_override_supported:true}};
-sandbox.window.BoardControls.receive('X',currentD,send);assert.equal(ocpLabel.hidden,false);assert.equal(windingLabel.hidden,false);assert.equal(ocp.checked,false);assert.equal(winding.checked,false);
-let beforeCurrent=calls.length;ocp.checked=true;ocp.change();await new Promise(r=>setImmediate(r));assert.equal(calls[beforeCurrent].cmd,'set_overcurrent_shutdown_override');assert.equal(calls[beforeCurrent].fields.enabled,true);assert.equal(calls.slice(beforeCurrent).some(c=>c.cmd==='arm_power'),false);
-sandbox.window.BoardControls.receive('X',{...currentD,overcurrent_shutdown_override:true},send);assert.equal(ocp.checked,true);assert.equal(winding.checked,false);assert.equal(input.disabled,false);
-beforeCurrent=calls.length;winding.checked=true;winding.change();await new Promise(r=>setImmediate(r));assert.equal(calls[beforeCurrent].cmd,'set_winding_current_limit_override');assert.equal(calls[beforeCurrent].fields.enabled,true);assert.equal(calls.slice(beforeCurrent).some(c=>c.cmd==='arm_power'),false);
-sandbox.window.BoardControls.receive('X',{...currentD,winding_current_limit_override:true,effective_current_peak_a:3.965107},send);assert.equal(ocp.checked,false);assert.equal(winding.checked,true);assert.equal(input.disabled,true);assert.equal(apply.disabled,true);assert.match(panel.children.find(x=>x.className==='powerStatus').textContent,/Peak limit bypassed: 3.965 A/);assert.match(panel.children.at(-1).textContent,/hardware trip remains active/);
-sandbox.window.BoardControls.receive('X',{...currentD,motor_enabled:true},send);assert.equal(ocp.disabled,true);assert.equal(winding.disabled,true);
-sandbox.window.BoardControls.receive('X',currentD,send);assert.equal(input.disabled,false);assert.equal(ocp.disabled,false);assert.equal(winding.disabled,false);
-const {stallText}=require('../dist/board-controls.js');
-assert.match(stallText({hardware_motion_inhibited:true}),/unknown.*interlock/);
-assert.match(stallText({stall_detection_valid:false}),/unknown/);
-assert.match(stallText({stall_detection_valid:true,stall_suspected:true,stall_torque_count:0,stall_threshold:3}),/Stall suspected.*uncalibrated/);
-const modeD={...currentD,capabilities:{...currentD.capabilities,fault_stop_mode_supported:true,stall_detection_supported:true},stop_on_detected_fault:false,stall_threshold:3,stall_detection_valid:true,stall_suspected:true,stall_torque_count:0};
-sandbox.window.BoardControls.receive('X',modeD,send);const stopLabel=labels[5],stopFault=stopLabel.children[0],threshold=labels[6].children[0];assert.equal(stopLabel.hidden,false);assert.equal(stopFault.checked,false);assert.equal(threshold.value,'3');
-beforeCurrent=calls.length;stopFault.checked=true;stopFault.change();await new Promise(r=>setImmediate(r));assert.equal(calls[beforeCurrent].cmd,'set_stop_on_detected_fault');assert.equal(calls[beforeCurrent].fields.enabled,true);assert.equal(calls.slice(beforeCurrent).some(c=>c.cmd==='arm_power'),false);
-sandbox.window.BoardControls.receive('X',{...modeD,motor_enabled:true},send);assert.equal(stopFault.disabled,true);assert.equal(threshold.disabled,true);
-let clock=100000;sandbox.Date={now:()=>clock};
-sandbox.window.BoardControls.receive('X',{...currentD,power_rearm_remaining_ms:8000},send);let initial=calls.length;arm.click();await new Promise(r=>setImmediate(r));assert.equal(calls.length,initial);assert.match(arm.textContent,/Enable in 8 s/);
-clock+=8000;sandbox.window.BoardControls.receive('X',{...currentD,power_rearm_remaining_ms:0},send);await new Promise(r=>setImmediate(r));assert.equal(calls.slice(initial).filter(x=>x.cmd==='arm_power').length,1);
-sandbox.window.BoardControls.receive('X',{...currentD,motor_power_ready:true,power_state:'Motor power armed',power_rearm_remaining_ms:0},send);assert.equal(arm.textContent,'Enable motor power');
-// Already-armed telemetry clears a queued enable even if the expected ready state was skipped.
-sandbox.window.BoardControls.receive('X',{...currentD,power_state:'Waiting for protected rail'},send);arm.click();sandbox.window.BoardControls.receive('X',{...currentD,motor_power_ready:true,power_state:'Motor power armed'},send);assert.equal(arm.textContent,'Enable motor power');
-let failOnce=true;const legacySend=async(cmd,fields)=>{calls.push({cmd,fields});if(cmd==='arm_power'&&failOnce){failOnce=false;throw Error('Wait for motor rail discharge before rearming');}};
-sandbox.window.BoardControls.receive('X',currentD,legacySend);initial=calls.length;arm.click();await new Promise(r=>setImmediate(r));assert.match(arm.textContent,/Enable in 12 s/);assert.equal(calls.slice(initial).filter(x=>x.cmd==='arm_power').length,1);
-clock+=12000;sandbox.window.BoardControls.receive('X',currentD,legacySend);await new Promise(r=>setImmediate(r));assert.equal(calls.slice(initial).filter(x=>x.cmd==='arm_power').length,2);
-sandbox.window.BoardControls.disconnect('X');clock+=13000;initial=calls.length;sandbox.window.BoardControls.receive('X',currentD,legacySend);await new Promise(r=>setImmediate(r));assert.equal(calls.length,initial);
-console.log('PASS NEMA23 controls: fresh/stopped/PD/temperature gates, explicit arm, current limit commands, moving interlock');})().catch(e=>{console.error(e);process.exitCode=1;});
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+
+function node(tag) {
+  return {
+    tag, children: [], value: '',
+    append(...children) { this.children.push(...children); },
+    addEventListener(name, handler) { this[name] = handler; },
+    setAttribute() {},
+    querySelectorAll() { return []; }
+  };
+}
+const parent = node('div');
+let clock = 100_000;
+const sandbox = {
+  Date: {now: () => clock},
+  window: {document: {createElement: node, getElementById: id => id === 'hardwareX' ? parent : null}, setInterval() {}}
+};
+vm.runInNewContext(fs.readFileSync('dist/board-controls.js', 'utf8'), sandbox);
+const api = sandbox.window.BoardControls;
+const caps = {power_arm_required: true, current_limit_supported: true, current_limit_max_a: 3.965};
+const contract = {
+  type: 'telemetry', motion_mode: 'stopped', motor_enabled: false, motor_power_ready: false,
+  pd_request_sent: true, pd_voltage_requested: 15, pd_power_good: true, temperature_c: 25,
+  power_state: 'Ready to arm motor power', current_limit_peak_a: 1, capabilities: caps
+};
+const off = {...contract, power_state: 'Motor rail off', pd_request_sent: false, pd_voltage_requested: 5};
+const calls = [];
+const send = async (cmd, fields) => { calls.push({cmd, fields}); };
+const receive = (fields, writer = send) => api.receive('X', fields, writer);
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const armCount = () => calls.filter(c => c.cmd === 'arm_power').length;
+
+async function test() {
+  assert.equal(api.controlState(contract, clock).canSet, true);
+  for (const changes of [{motor_enabled: true}, {restarting: true}])
+    assert.equal(api.controlState({...contract, ...changes}, clock).canSet, false);
+  assert.equal(api.controlState(contract, clock - 2000).canSet, false);
+  receive({...off, capabilities: {}});
+  assert.equal(parent.children.length, 0);
+  receive(off);
+  const panel = parent.children[0];
+  const find = text => panel.children.find(e => e.textContent?.startsWith(text));
+  const status = panel.children.find(e => e.className === 'powerStatus');
+  assert.equal(find('Enable motor power'), undefined);
+  assert.equal(calls.length, 0);
+  await api.requestVoltage('X', 15, send);
+  assert.deepEqual(calls.map(c => c.cmd), ['set_pd_voltage', 'status']);
+  for (const changes of [
+    {power_state: 'Negotiating PD contract'}, {temperature_c: 55}, {sensor_error: 'TMP102 unavailable'},
+    {pd_power_good: false}, {motor_enabled: true}, {power_error: 'eFuse fault'},
+    {power_state: 'Fault latched: re-arm required'}, {motor_power_ready: true}, {restarting: true},
+    {pd_request_sent: false}, {pd_voltage_requested: 5}, {pd_voltage_requested: 20}
+  ]) receive({...contract, ...changes});
+  assert.equal(armCount(), 0);
+  receive({...contract, power_rearm_remaining_ms: 8000});
+  assert.equal(armCount(), 0);
+  clock += 8000;
+  receive({...contract, pd_power_good: false, pd_power_good_override: true});
+  receive({type: 'telemetry', compact: true, temperature_c: 26});
+  assert.equal(armCount(), 1);
+  assert.doesNotMatch(status.textContent, /\barm/i);
+  assert.equal(calls.some(c => c.cmd === 'start' || c.cmd === 'jog'), false);
+
+  const modern = {...contract, power_state: 'Motor power ready', motor_power_ready: true,
+    capabilities: {...caps, power_arm_required: false, protected_rail_voltage_supported: true}};
+  for (const [volts, label] of [[15, '15.00 V'], [0, '0.00 V'], [null, 'unavailable']]) {
+    receive({...modern, protected_rail_voltage_v: volts});
+    assert.ok(status.textContent.endsWith('Motor rail (VM) ' + label));
+  }
+  assert.equal(armCount(), 1);
+  assert.equal(panel.hidden, false);
+  const input = find('Peak winding current').children[0], apply = find('Apply current limit');
+  assert.equal(input.value, '1');
+  input.value = '1.5'; input.input(); apply.click(); await flush();
+  assert.equal(calls.find(c => c.cmd === 'set_current_limit').fields.peak_a, 1.5);
+  receive({...modern, motor_enabled: true});
+  assert.equal(apply.disabled, true);
+  const controls = [
+    ['Ignore PD power-good', 'pd_power_good_override_supported', 'set_pd_power_good_override'],
+    ['Ignore fuse power fault', 'fuse_power_fault_override_supported', 'set_fuse_power_fault_override'],
+    ['Ignore overcurrent fault', 'overcurrent_shutdown_override_supported', 'set_overcurrent_shutdown_override'],
+    ['Disable peak winding', 'winding_current_limit_override_supported', 'set_winding_current_limit_override'],
+    ['Stop on detected stall', 'fault_stop_mode_supported', 'set_stop_on_detected_fault']
+  ];
+  for (const [label, capability, command] of controls) {
+    receive(modern);
+    const field = find(label), checkbox = field.children[0];
+    assert.equal(field.hidden, true);
+    const supported = {...modern, capabilities: {...modern.capabilities, [capability]: true}};
+    receive(supported);
+    assert.equal(field.hidden, false);
+    checkbox.checked = true; checkbox.change(); await flush();
+    assert.equal(calls.findLast(c => c.cmd === command).fields.enabled, true);
+    receive({...supported, motor_enabled: true});
+    assert.equal(checkbox.disabled, true);
+  }
+  receive({...modern, winding_current_limit_override: true, effective_current_peak_a: 3.9651,
+    fuse_power_fault_override: true, power_fault_asserted: true});
+  assert.equal(input.disabled, true);
+  assert.match(status.textContent, /Peak limit bypassed: 3.965 A/);
+  assert.match(status.textContent, /Fuse fault: asserted \(ignored\)/);
+  receive({...modern, stall_threshold: 3, capabilities: {...modern.capabilities, stall_detection_supported: true}});
+  const threshold = find('Stall torque threshold').children[0];
+  assert.equal(threshold.value, '3');
+  threshold.value = '8'; find('Apply stall threshold').click(); await flush();
+  assert.equal(calls.find(c => c.cmd === 'set_stall_threshold').fields.threshold, 8);
+  assert.match(api.stallText({hardware_motion_inhibited: true}), /unknown.*interlock/);
+  assert.match(api.stallText({stall_detection_valid: true, stall_suspected: true}), /Stall suspected/);
+  assert.equal(armCount(), 1);
+
+  // Old builds can report discharge time either in telemetry or only in the command reply.
+  let attempts = 0;
+  async function olderWriter(cmd) {
+    if (cmd === 'arm_power' && ++attempts === 1) throw Error('Wait for motor rail discharge before rearming');
+  }
+  receive(contract, olderWriter); await flush();
+  receive(contract, olderWriter); assert.equal(attempts, 1);
+  clock += 12000;
+  receive(contract, olderWriter); assert.equal(attempts, 2);
+  receive(contract, olderWriter); assert.equal(attempts, 2);
+  api.disconnect('X'); receive(off, olderWriter); assert.equal(attempts, 2);
+
+  // An older voltage request finishing late cannot enable an outdated setting or a new device.
+  let complete;
+  const slow = api.requestVoltage('X', 15, () => new Promise(resolve => { complete = resolve; }));
+  await api.requestVoltage('X', 5, send);
+  complete(); await slow; receive(contract);
+  assert.equal(armCount(), 1);
+  const pending = api.requestVoltage('X', 15, () => new Promise(resolve => { complete = resolve; }));
+  api.disconnect('X'); receive(off); complete(); await pending;
+  assert.equal(armCount(), 1);
+  console.log('PASS automatic motor power, legacy cooldown, cancellation, current and fault controls');
+}
+test().catch(error => { console.error(error); process.exitCode = 1; });

@@ -116,7 +116,7 @@ function mount(axes,jog,report){
   $('applyLimits'+axis).disabled=disabled;
   $('setMinHere'+axis).disabled=$('setMaxHere'+axis).disabled=disabled||!Number.isFinite(a.last?.position_full_steps);
   $('limitPosition'+axis).textContent=live&&Number.isFinite(a.last?.position_full_steps)?'Current position: '+a.last.position_full_steps+' full steps':'Current position unavailable';
-  $('limitStatus'+axis).textContent=!live?'Connect for live limits.':!supported?'Requires updated DRV8825 / DRV8452 firmware.':a.last.soft_limits_enabled?`Active: ${a.last.soft_limit_min_full_steps} to ${a.last.soft_limit_max_full_steps} full steps`:'Custom limits disabled.';
+  $('limitStatus'+axis).textContent=!live?'Connect for live limits.':!supported?'Requires firmware with travel-limit support.':a.last.soft_limits_enabled?`Active: ${a.last.soft_limit_min_full_steps} to ${a.last.soft_limit_max_full_steps} full steps`:'Custom limits disabled.';
  }},200);
 }
 const api={JoystickInput,mount};if(typeof module!=='undefined')module.exports=api;root.GantryControls=api;
