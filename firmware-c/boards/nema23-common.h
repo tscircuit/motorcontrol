@@ -1,5 +1,6 @@
 #pragma once
 #define MOTOR_BOARD_NEMA23 1
+#define BOARD_FIRMWARE_VERSION "1.0.18"
 #define STEP_PIN 20
 #define DIR_PIN 21
 #define WAKE_PIN 6

@@ -21,33 +21,29 @@ Install `build/nema23/motorcontrol.uf2` through the **programming USB** port's R
 - INA240A1 and 10 mΩ shunts produce **0.2 V/A**, referenced to nominal 1.65 V. Both regular telemetry and high-rate graph frames use this scale. Readings remain uncalibrated winding currents, not supply currents.
 - Default current is **1 A peak**, approximately 0.707 A sinusoidal RMS. `set_current_limit` accepts 0.1–3.965 A peak while stopped. The current DAC rounds down using the board's nominal external VREF divider and TI's 0.66 V/A transimpedance. The limit is not saved and returns to 1 A on reboot.
 - DRV8452 is configured and read back with ARM low before every start. Hardware is fixed to 1/16, with full/half/quarter/eighth/sixteenth logical increments grouping pulses. Rising-edge STEP, smart-tune ripple decay and latched OCP/OTSD are explicit. Automatic interpolation, auto-torque and custom tables are disabled. Firmware 1.0.6 observes sensorless torque count by default; see the report-only mode section in [the firmware guide](README.md). Optional AS5600 is DNP and not used.
-- TMP102 comparator thresholds are 70°C high / 55°C low and its configuration is verified. Starting/rearming requires valid temperature **below 55°C**. At 60°C, moving current folds back to half and stays reduced until explicit re-arm. At 70°C or on sensor/SPI-configuration failure, ARM/WAKE/POWER_ARM are latched off. Runtime driver, strict PG, eFuse and shared-interlock reports stop motion only when the optional stop-on-detection mode is selected; reporting is the default. Hardware can still disable coil power independently. Heartbeat expiry or USB loss stops pulses and disarms power. Renewing a heartbeat does not restart motion.
+- TMP102 comparator thresholds are 70°C high / 55°C low and its configuration is verified. Power-up and motion start require a valid temperature **below 55°C**. At 60°C, moving current folds back to half and stays reduced until the next power-up. At 70°C or on sensor/SPI-configuration failure, ARM/WAKE/POWER_ARM are latched off. Runtime driver, strict PG, eFuse and shared-interlock reports stop motion only when the optional stop-on-detection mode is selected; reporting is the default. Hardware can still disable coil power independently. Heartbeat expiry or USB loss stops pulses and disarms power. Renewing a heartbeat does not restart motion.
 
 ## Power sequencing and limits
 
 The **raw motor USB input defaults to 28 V in hardware**, independently of MCU firmware. The eFuse isolates it at boot; `pd_voltage_requested=5` initially is a software standby intention, with `pd_request_sent=false`, not a measured rail voltage or evidence that CH224A has received a 5 V request.
 
-`set_pd_voltage` queues 5/9/12/15/20/28 V. ARM, WAKE and POWER_ARM remain low for a 12-second rail discharge interval before the write. The board's 220 µF / 10 kΩ nominal time constant is 2.2 seconds; the delay is not a voltage measurement and must be checked on physical bring-up. Voltage changes never restart motion.
+`set_pd_voltage` accepts 5, 9, 12, 15, 20 or 28 V. A request isolates the driver and writes the selected voltage to the CH224A at 0x22 or 0x23. Selecting 5 V leaves the rail off. Selecting a motor voltage automatically prepares the rail. Voltage changes keep the coils off.
 
-**PG is ignored by default.** The earlier implementation waited for PD_PG_N before allowing the I2C request, which could prevent the charger from ever receiving its first software voltage request. Firmware now enables the buffered bus only after an explicit voltage request and sends the CH224A voltage request; status and available current are informational. It does not need an initial 28 V EPR contract to request a supported lower voltage. The buffer starts disabled and is disabled on disarm, communication failure or fault.
+PG is ignored by default so the firmware can send the first voltage request even when PG is absent. Strict PG checking is available through `set_pd_power_good_override`. PD status and advertised current are informational. The DRV8452 board has no input or protected-rail voltage sensor. The WAGO DRV8462 board measures the protected rail downstream of the eFuse.
 
-CH224A addresses 0x22/0x23 are tried when writing a fixed-voltage request. After an acknowledged write, firmware waits two seconds and permits explicit arming. PD status, current registers and PG transitions do not verify the requested voltage and do not block or shut down power. These registers are read only for informational telemetry; missing or low readings are not a fault. Software PG gating remains optional via `set_pd_power_good_override`; PG is ignored by default.
+The firmware checks temperature below 55 °C, enables the eFuse, waits for its shared power-good interlock, and verifies driver SPI with the bridge disabled. It puts the driver to sleep until motion is requested. After a latched fault, correct the cause and request the motor voltage again.
 
-After the voltage request has settled, the user must explicitly issue `arm_power`. Firmware verifies temperature and optional strict PG status, enables the eFuse, waits for the shared protected-rail interlock, wakes the driver and verifies SPI with ARM low. The driver is then returned to sleep while awaiting a motion command. Supply and interlock status are monitored while armed. Actual PD or protected-rail voltages are unavailable because neither has an MCU ADC path.
-
-```json
+```jsonl
 {"cmd":"set_current_limit","peak_a":1}
-{"cmd":"set_pd_voltage","voltage":20}
+{"cmd":"set_pd_voltage","voltage":15}
 {"cmd":"status"}
-{"cmd":"arm_power"}
-{"cmd":"disarm_power"}
 ```
 
-Wait for `power_state="Ready to arm motor power"` before arming. Existing motion commands still require fresh heartbeats. `disarm_power` stops motion and isolates the motor rail immediately. After a fault, require cooling below 55°C and the discharge interval, then a new explicit arm. Keep the peak current appropriate to the attached motor; the NEMA enclosure size alone does not specify its electrical rating.
+Once `motor_power_ready` is true, jog or start a move. Motion requires fresh heartbeats. Select 5 V to switch motor power off. Set the peak current for the attached motor.
 
 ## Evidence and remaining physical checks
 
-Host tests exercise the production parser and power/driver module with simulated GPIO, I2C and SPI: disabled boot pins, discharge delay, non-blocking PD status and optional strict PG gating, explicit arm, readback failure, configuration corruption, foldback/shutdown, power/USB loss, bounds and current scale. CI cross-builds both board targets. These tests do not establish actual power delivery, SPI waveforms, current calibration, motor torque or physical travel.
+Host tests exercise the production parser and power/driver module with simulated GPIO, I2C and SPI: disabled boot pins, automatic rail preparation, non-blocking PD status and optional strict PG gating, readback failure, configuration corruption, foldback/shutdown, power/USB loss, bounds and current scale. CI cross-builds both board targets. These tests do not establish actual power delivery, SPI waveforms, current calibration, motor torque or physical travel.
 
 On 2026-10-14, the first connected NEMA23 controller (`e6658c344b36892b`) enumerated as native C after flashing, reported valid TMP102 temperature (25.1°C), both current channels, no driver/eFuse fault, a 1 A peak limit and disabled motor/power rail. Motor USB power-good was absent. No rail arming or motor movement was requested during that check.
 

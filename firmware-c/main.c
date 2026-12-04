@@ -400,7 +400,7 @@ static cJSON *capabilities(void) {
     cJSON_AddItemToObject(c, "led_colors", cJSON_CreateStringArray(colors, 8));
 #ifdef MOTOR_BOARD_NEMA23
     int volts[] = {5, 9, 12, 15, 20, 28};
-    add_bool(c, "power_arm_required", true);
+    add_bool(c, "power_arm_required", false);
     add_bool(c, "fault_stop_mode_supported", true);
     add_bool(c, "stall_detection_supported", true);
     add_bool(c, "pd_power_good_override_supported", true);
@@ -418,8 +418,8 @@ static cJSON *capabilities(void) {
     add_number(c, "current_foldback_c", 60);
     add_string(
         c, "power_note",
-        "Request voltage, then arm motor power below 55 C. PD status is informational. "
-        "Voltage requests and rearming have no fixed discharge or settling delay. The raw PD input defaults to 28 V; it is isolated at boot. "
+        "Select a motor voltage to prepare the rail automatically below 55 C. Select 5 V to switch it off. "
+        "The raw PD input defaults to 28 V and is isolated at boot. "
         "PD power-good is ignored by default; PD communication and driver/eFuse checks remain "
         "active.");
 #elif !defined(MOTOR_BOARD_A4988)
@@ -1110,7 +1110,7 @@ static void command(const char *line) {
 #endif
     } else if (matches(cmd, "disarm_power")) {
 #ifdef MOTOR_BOARD_NEMA23
-        stop("Motor power disarmed");
+        stop("Motor power off");
         nema23_disarm();
 #else
         error = "Board does not support this command";
@@ -1317,14 +1317,15 @@ static void protect(uint64_t now, motor_status_t s) {
     nema23_observe_motion(s.enabled && (s.mode == CONTINUOUS || s.mode == FINITE) &&
                           fabs(s.profile_speed - s.speed) <= s.speed * 0.1,
                           s.executed_pulses);
+    if (!tud_cdc_connected() && nema23_status().phase != POWER_OFF &&
+        nema23_status().phase != POWER_LATCHED) {
+        nema23_disarm();
+        stop("USB disconnected");
+        return;
+    }
     nema23_poll(now, temperature_valid, temperature);
     if (nema23_status().phase == POWER_LATCHED) {
         stop(nema23_status().fault);
-        return;
-    }
-    if (!tud_cdc_connected() && nema23_status().phase != POWER_OFF) {
-        nema23_disarm();
-        stop("USB disconnected");
         return;
     }
     if ((s.mode != STOPPED || s.enabled) && heartbeat_seen && now - heartbeat_us > HEARTBEAT_US)

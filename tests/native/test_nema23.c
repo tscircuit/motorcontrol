@@ -338,7 +338,8 @@ static void test_current_change_without_rail_cycle(void) {
     assert(!nema23_set_current(2));
     assert(fake_pins[0] && !fake_pins[6] && !fake_pins[22]);
     assert(!nema23_ready() && nema23_rearm_remaining_ms() == 0);
-    arm();
+    nema23_poll(fake_us, true, 25);
+    assert(nema23_ready() && !fake_pins[22] && !fake_pins[6]);
     assert(spi_regs[0x0e] == nema23_current_code(2));
     assert(nema23_status().current_peak_a == 2);
     assert(nema23_set_current(5));
@@ -355,8 +356,37 @@ static void test_current_change_without_rail_cycle(void) {
     arm();
     assert(spi_regs[0x0e] == nema23_current_code(1.5));
 }
+static void test_voltage_request_to_jog(void) {
+    setup();
+    cJSON *o = read_status(false);
+    assert(cJSON_IsFalse(cJSON_GetObjectItem(cJSON_GetObjectItem(o, "capabilities"), "power_arm_required")));
+    cJSON_Delete(o);
+    request20();
+    protect(fake_us, fake_motor);
+    assert(nema23_ready() && fake_pins[0] && !fake_pins[6] && !fake_pins[22]);
+    command("{\"cmd\":\"heartbeat\"}");
+    check("{\"cmd\":\"jog\",\"direction\":1,\"resolution\":\"full\",\"speed_sps\":10,\"ramp_ms\":400}", true);
+    assert(fake_pins[22] && fake_motor.enabled);
+    check("{\"cmd\":\"stop\"}", true);
+    check("{\"cmd\":\"set_pd_voltage\",\"voltage\":5}", true);
+    protect(fake_us, fake_motor);
+    protect(fake_us, fake_motor);
+    assert(!nema23_ready() && !fake_pins[0] && !fake_pins[22]);
+
+    setup();request20();
+    nema23_poll(fake_us, true, 55);
+    nema23_poll(fake_us, true, 25);
+    assert(nema23_status().phase == POWER_LATCHED && !fake_pins[0]);
+    setup();request20();
+    fake_connected = false;
+    protect(fake_us, fake_motor);
+    fake_connected = true;
+    protect(fake_us, fake_motor);
+    assert(nema23_status().phase == POWER_OFF && !fake_pins[0]);
+}
 int main(void) {
     test_board_identity();
+    test_voltage_request_to_jog();
     test_driver_modes();
     test_current_change_without_rail_cycle();
     test_immediate_rearm();

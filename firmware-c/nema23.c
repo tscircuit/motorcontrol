@@ -157,7 +157,7 @@ static bool verify_driver(void) {
 }
 const char *nema23_prepare_motion(void) {
     if (!nema23_ready())
-        return "Motor power is not armed";
+        return "Motor power is not ready";
     stall_enabled = false;
     state.stall_valid = state.stall_suspected = false;
     low_torque_since = last_stall_sample = 0;
@@ -165,8 +165,7 @@ const char *nema23_prepare_motion(void) {
     gpio_put(6, 1);
     sleep_us(1500);
     if (clear_on_arm) {
-        /* Clear power-up/previous latched diagnostics only on an explicit arm,
-           never as part of an ordinary motion start. CLR_FLT self-clears. */
+        /* Clear old diagnostics once when bringing up the rail. CLR_FLT self-clears. */
         uint8_t tx[2] = {0x06, (uint8_t)(control3() | 0x80)}, rx[2], actual;
         gpio_put(17, 0);
         int n = spi_write_read_blocking(spi0, tx, rx, 2);
@@ -321,7 +320,7 @@ const char *nema23_set_current(double peak_a) {
     if (!isfinite(peak_a) || peak_a < 0.1 || peak_a > NEMA23_FULL_SCALE_A)
         return "Peak winding current must be 0.1-3.965 A";
     /* Sleep the stopped driver, but retain the unchanged motor supply. The
-       next explicit arm verifies the new DAC setting without cycling the rail.
+       next power check verifies the new DAC setting without cycling the rail.
        Other phases retain their pending voltage request or fault state. */
     if (state.phase == POWER_READY) {
         gpio_put(22, 0);
@@ -337,8 +336,10 @@ const char *nema23_set_current(double peak_a) {
 }
 uint32_t nema23_rearm_remaining_ms(void) { return 0; }
 const char *nema23_arm(bool valid, double temperature) {
+    if (state.phase == POWER_READY || state.phase == POWER_ENERGIZING)
+        return NULL; /* Older clients may still send arm_power. */
     if (!valid || temperature >= 55)
-        return "Arming requires a valid temperature below 55 C";
+        return "Motor power requires a valid temperature below 55 C";
     if (!state.request_sent || state.requested_voltage < 9 || state.phase == POWER_REQUESTING)
         return "Request motor voltage first";
     if (pg_missing())
@@ -360,10 +361,10 @@ nema23_status_t nema23_status(void) { return state; }
 const char *nema23_phase_name(void) {
     const char *names[] = {"Motor rail off",
                            "Requesting motor voltage",
-                           "Ready to arm motor power",
+                           "Preparing motor power",
                            "Waiting for protected rail",
-                           "Motor power armed",
-                           "Fault latched: re-arm required"};
+                           "Motor power ready",
+                           "Power fault: request voltage again after correcting the fault"};
     return names[state.phase];
 }
 void nema23_poll(uint64_t now, bool valid, double temperature) {
@@ -400,6 +401,16 @@ void nema23_poll(uint64_t now, bool valid, double temperature) {
         state.phase = state.requested_voltage == 5 ? POWER_OFF : POWER_CONTRACT;
         if (state.phase == POWER_OFF)
             gpio_put(8, 0);
+        return;
+    }
+    if (state.phase == POWER_CONTRACT) {
+        if (pg_missing())
+            return; /* Strict PG mode waits for the source after a voltage change. */
+        const char *error = nema23_arm(valid, temperature);
+        if (error) {
+            latch(error);
+            return;
+        }
     }
     bool armed = state.phase == POWER_READY || state.phase == POWER_ENERGIZING;
     if (armed) {

@@ -78,7 +78,7 @@ Full telemetry includes `firmware_build`, a fingerprint of the compiled applicat
 
 For the WAGO board marked **REV N / PROTOTYPE**, select `nema23_drv8462`. The board guide includes the downloadable UF2, connector pin numbers and first power-up checks. [DRV8462 Rev N guide](boards/nema23-drv8462-1.4.27/README.md)
 
-Build the separate `-DMOTOR_BOARD=nema23_drv8452` image for the published NEMA23 1.3.2 PCB. See [NEMA23.md](NEMA23.md) for exact wiring, current scale, explicit power arming, PD requirements, thermal limits and physical validation status.
+Build the separate `-DMOTOR_BOARD=nema23_drv8452` image for the published NEMA23 1.3.2 PCB. See [NEMA23.md](NEMA23.md) for exact wiring, current scale, automatic motor power setup, PD requirements, thermal limits and physical validation status.
 
 ### NEMA23 current controls
 
@@ -104,3 +104,5 @@ Telemetry adds `stop_on_detected_fault`, `reported_fault`, `hardware_motion_inhi
 ### Immediate power changes (1.0.9)
 
 Firmware 1.0.9 removes fixed NEMA23 discharge, rearm and voltage-settling delays. `power_rearm_remaining_ms` is zero. A voltage request isolates the driver and writes the PD controller on the next service cycle; successful communication permits an explicit enable immediately. Driver wake/SPI timing and the protected-rail startup failure timeout remain, with no minimum wait before a successful enable. Older firmware's discharge response is still supported by the dashboard.
+
+NEMA23 firmware 1.0.18 prepares the rail automatically when a motor voltage is selected. Select 5 V for standby. The dashboard also completes this sequence on earlier NEMA23 firmware. On WAGO Rev N it displays measured motor rail voltage after the eFuse.

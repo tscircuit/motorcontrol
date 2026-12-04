@@ -30,7 +30,9 @@ Set a peak current within the motor rating while stopped. The default winding li
 {"cmd":"status"}
 ```
 
-`Ready to arm motor power` confirms that the firmware wrote the voltage setting to the CH224A. On the first powered test, check that `pd_power_good` is true and that a USB-C meter on PWR+DATA reads close to 15 V. If the meter stays at 5 V, leave the motor disarmed and check the charger port and cables. Once the input has settled and the temperature is below 55 °C, send `{"cmd":"arm_power"}`. A successful arm checks the protected-rail interlock and reads back the driver registers with the bridge disabled. The driver then sleeps until a motion command. Check for `power_armed=true`, `motor_enabled=false` and a VM reading consistent with the measured input and diode drop. The single-stepper dashboard supplies the heartbeat for a short jog. Use **Disconnect motor power** or `{"cmd":"disarm_power"}` to finish.
+Selecting a motor voltage prepares the protected rail automatically. Once `motor_power_ready` is true, jog with the arrow keys. Voltage selection leaves the coils off. The firmware checks temperature, the protected-rail interlock and driver SPI before allowing motion. Select 5 V to switch motor power off.
+
+The dashboard displays **Motor rail (VM)** from the INA226 downstream of the eFuse. A USB-C meter on PWR+DATA measures the charger input. The requested voltage is the setting sent to the CH224A. If a power check fails, correct the reported fault and request the motor voltage again.
 
 ## Firmware and board signals
 
