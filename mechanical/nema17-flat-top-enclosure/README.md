@@ -1,4 +1,57 @@
-# NEMA17 flat-top enclosure — r2 fit-test draft
+# NEMA17 flat-top enclosure
+
+## Three-piece engraving variant (r4)
+
+The r4 enclosure uses the original r1 lower spacer tray and divides the upper
+cover into a **top spacer** and a removable **top face**. Both fit inside the
+r2 envelope for PCB v1.0.58. The two USB ports, motor connector and LED sight
+lines keep their positions.
+
+| From the exterior toward the PCB | Material and function |
+| --- | --- |
+| 0–0.32 mm | Separate black PETG face. The print is blank. |
+| 0.32–0.72 mm | White PETG inlay in the top spacer, flush against the underside of the face. |
+| 0.72–1.40 mm at the center | Black PETG backing on the PCB side of the top spacer. |
+
+The spacer has a 1.20 mm black border inside the top chamfer and around the
+LED openings and screw sockets. Four cups on the underside of the face carry
+the recessed M3 heads. Each cup has a 0.80 mm floor resting on a spacer post
+and 0.25 mm radial clearance in its socket. The head seat is at Z = 8.60 mm
+on the original 31 mm bolt pattern. The marking area is 0.32 mm thick and
+the face measures 4.50 mm deep at its screw cups.
+
+![Three enclosure parts with the white inlay visible on the middle part](../../dist/assets/nema17-flat-top-enclosure/split-face-exploded.webp)
+
+1. Open the [three-object Bambu Studio project](../../dist/assets/nema17-flat-top-enclosure/tscircuit-nema17-split-face-r4.3mf).
+   Map slot 1 to opaque black PETG and slot 2 to white PETG. The two upper
+   parts print separately, face down. The r1 tray prints motor side down.
+   The P2S project uses a 0.4 mm nozzle, a smooth plate and 0.08 mm layers.
+   Remove the black supports from the screw pockets and sockets.
+2. Post-process the loose black face, exterior up, with the USB edge at the
+   top and the JST edge on the right. Center the [1:1 engraving stencil](../../dist/assets/nema17-flat-top-enclosure/tscircuit-nema17-split-face-r4-stencil.svg)
+   on the four screw axes. The page matches the loose face's 44.94 × 44.96 mm
+   bounding box. If software trims the margins, position the tight artwork
+   bounds 3.52 mm from the left edge and 2.37 mm from the top edge.
+   Remove the filled marks through the black face. The stencil leaves bridges
+   in the letter counters and logo so the engraved face stays in one piece.
+3. Stack the r1 tray, PCB, top spacer (white side up) and face. The cups drop
+   into the sockets and the four bolts clamp their floors against the posts.
+   The white shows through the cut marks. Physical fit, opacity and engraving
+   contrast still need a print and an engraving trial.
+
+The [assembly STEP](../../dist/assets/nema17-flat-top-enclosure/tscircuit-nema17-split-face-r4.step)
+groups the black body and white inlay under one top spacer. The individual STLs
+use assembly coordinates. Import both spacer meshes together to preserve their
+registration in other slicers.
+
+To regenerate the r4 exports, install the CAD requirements below and run
+`python mechanical/nema17-flat-top-enclosure/build-split-face.py`. For the
+print project, also supply `--bambu /path/to/BambuStudio` and
+`--profiles /path/to/resources/profiles/BBL`. Outputs go to
+`models/split-face/`. The builder checks the closed assembly, concealed
+inlay, r2 fit envelope and load-bearing surfaces under all four heads.
+
+## Two-piece enclosure (r2 cover and r1 tray)
 
 A spacer tray and a cover for the
 [RP2040 motor-controller PCB](https://tscircuit.com/imrishabh18/rp2040-motor-controller)

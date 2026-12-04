@@ -14,8 +14,19 @@ export type EnclosureCatalog<Pitch extends number | readonly [number, number] = 
   footprint_mm: readonly [number, number];
   mounting_pitch_mm: Pitch;
   print_plate?: string;
+  split_face?: typeof splitFace;
   parts: readonly EnclosurePart[];
   sha256: Record<string, string>;
+};
+
+const splitPrefix = "tscircuit-nema17-split-face-r4";
+export const splitFace = {
+  project: `${splitPrefix}.3mf`,
+  step: `${splitPrefix}.step`,
+  face: `${splitPrefix}-top-face.stl`,
+  body: `${splitPrefix}-top-spacer-black.stl`,
+  inlay: `${splitPrefix}-top-spacer-white.stl`,
+  artwork: `${splitPrefix}-stencil.svg`,
 };
 
 export const nema14EnclosureCatalog: EnclosureCatalog = {
@@ -62,6 +73,7 @@ export const nema17FlatTopEnclosureCatalog: EnclosureCatalog = {
   board_revision: "1.0.58",
   footprint_mm: [45.3, 45.32],
   mounting_pitch_mm: 31,
+  split_face: splitFace,
   parts: [
     {
       id: "top",
@@ -83,6 +95,18 @@ export const nema17FlatTopEnclosureCatalog: EnclosureCatalog = {
     },
   ],
   sha256: {
+    "tscircuit-nema17-split-face-r4-stencil.svg":
+      "99f0decdec5ed4dfce7f814436c8fc552a2ef125430a56c879a50f66b5ea2abe",
+    "tscircuit-nema17-split-face-r4-top-face.stl":
+      "328d25471b46a88a4dc58117230063b6c4906c89dd98d3462f7ef73af09cac93",
+    "tscircuit-nema17-split-face-r4-top-spacer-black.stl":
+      "ca0c44689d9338cf726f6c1c4cfa9a79c397b51a8ad409512cd72952a3e7990b",
+    "tscircuit-nema17-split-face-r4-top-spacer-white.stl":
+      "cfe0b4dffa737cde654cd6135ce293c5fabf355d1622e169efed22537c02aaa3",
+    "tscircuit-nema17-split-face-r4.3mf":
+      "12c4ef41ddf924da01a90ab551b5de59a1f44b5e0662b47bd72d594826cef179",
+    "tscircuit-nema17-split-face-r4.step":
+      "d938bccb1a56851d8cb6f01a189b38f980cc53af3a1d9f0a8afd883167723159",
     "tscircuit-nema17-flat-top-cover-r2.stl":
       "9b7d5012a736aa4b6d6d018c97d63d4549ba569ddbc59a35b37cc2ddc9bfee86",
     "tscircuit-nema17-flat-top-cover-r2.step":
