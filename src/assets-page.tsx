@@ -70,7 +70,7 @@ function Nema17SingleShellSection() {
         NEMA17 single-shell enclosure
       </h2>
       <p className="mt-1 text-sm text-slate-600">
-        {catalog.footprint_mm.join(" × ")} × 12.3 mm assembled · PCB v{catalog.board_revision} · Fit-test draft
+        {catalog.footprint_mm.join(" × ")} × 14.3 mm assembled · PCB v{catalog.board_revision} · Fit-test draft
       </p>
       <p className="mt-3 text-sm text-slate-600">
         The cover extends to the motor and hides the tray on all four sides except directly below the USB-C ports.

@@ -74,6 +74,7 @@ LED_WINDOW_H = 2.4             # above the PCB top; open at the seam
 LED_WINDOW_R = 1.0             # top corner radius
 
 # Full-height shell variant. The two tray tabs run inside the USB entry slots.
+SINGLE_SHELL_SEAT_RISE = 2.0  # shorten 45 mm bolt projection into the motor
 SHELL_BOTTOM = 0.15         # stand clear of the motor so the screw posts seat first
 USB_SLOT_MARGIN = 0.40
 USB_TAB_MARGIN = 0.12       # leaves 0.28 mm per side in each slot
@@ -215,8 +216,10 @@ def build_inset_tray(spacer):
 
 
 def build_enclosure(*, single_shell=False):
+    rise = SINGLE_SHELL_SEAT_RISE if single_shell else 0.0
+    top, seat_z = TOP + rise, SEAT_Z + rise
     bottom = SHELL_BOTTOM if single_shell else SKIRT_BOTTOM
-    shell = outline(D_OUT, bottom, TOP).faces(">Z").edges().chamfer(TOP_CHAMFER).val()
+    shell = outline(D_OUT, bottom, top).faces(">Z").edges().chamfer(TOP_CHAMFER).val()
     shell = shell.cut(outline(D_IN, bottom - 1, CEILING).val())
     step = PCB_TOP + POST_FOOT_H
     flare = (POST_D - POST_FOOT_D) / 2
@@ -226,9 +229,9 @@ def build_enclosure(*, single_shell=False):
         # 45 degree flare from the foot up to the full post
         shell = shell.fuse(cq.Solid.makeCone(POST_FOOT_D / 2, POST_D / 2, flare, cq.Vector(x, y, step - flare)))
     for x, y in HOLES:
-        shell = shell.cut(cyl(BORE_D, PCB_TOP - 1, TOP + 1, x, y))
-        shell = shell.cut(cyl(HEAD_POCKET_D, SEAT_Z, TOP + 1, x, y))
-        shell = shell.cut(cq.Solid.makeCone(HEAD_POCKET_D / 2, ENTRY_D / 2, 0.2, cq.Vector(x, y, TOP - 0.2)))
+        shell = shell.cut(cyl(BORE_D, PCB_TOP - 1, top + 1, x, y))
+        shell = shell.cut(cyl(HEAD_POCKET_D, seat_z, top + 1, x, y))
+        shell = shell.cut(cq.Solid.makeCone(HEAD_POCKET_D / 2, ENTRY_D / 2, 0.2, cq.Vector(x, y, top - 0.2)))
     # USB-C: opening fitted to each shell, plus the shared overmold recess.
     for e in USB:
         shell = shell.cut(box(e["min"][0] - CLEAR, e["max"][0] + CLEAR, HALF_Y - 1, 30,
@@ -242,7 +245,7 @@ def build_enclosure(*, single_shell=False):
     sill = PCB_TOP - SEAM_GAP / 2 if single_shell else PCB_TOP - 1
     shell = shell.cut(box(HALF_X - 1, 30, j["min"][1] - CLEAR, j["max"][1] + CLEAR, sill, CEILING))
     for x, y, z in led_axes():
-        shell = shell.cut(cyl(LED_HOLE_D, z, TOP + 1, x, y))
+        shell = shell.cut(cyl(LED_HOLE_D, z, top + 1, x, y))
         window = side_led_bore(y, SIDE_LED_D, -30, -HALF_X + 1) if single_shell else led_window(y)
         shell = shell.cut(window)
     if VENTS:
@@ -264,6 +267,8 @@ def build_enclosure(*, single_shell=False):
 
 # ================================== checks ====================================
 def check(spacer, enclosure, *, single_shell=False):
+    rise = SINGLE_SHELL_SEAT_RISE if single_shell else 0.0
+    top, seat_z = TOP + rise, SEAT_Z + rise
     pcb = outline(0, PCB_BOTTOM, PCB_TOP).val()
     problems = []
     for label, solid in (("spacer", spacer), ("enclosure", enclosure)):
@@ -279,21 +284,21 @@ def check(spacer, enclosure, *, single_shell=False):
             assert solid.intersect(cyl(BORE_D - 0.02, -5, 30, x, y)).Volume() < 1e-6, (label, "bore", x, y)
     assert spacer.intersect(enclosure).Volume() < 1e-6, "parts overlap"
     for x, y in HOLES:
-        head = cyl(HEAD_POCKET_D - 0.02, SEAT_Z + 0.01, TOP + 1, x, y)
+        head = cyl(HEAD_POCKET_D - 0.02, seat_z + 0.01, top + 1, x, y)
         assert enclosure.intersect(head).Volume() < 1e-6, ("head pocket", x, y)
         # the seat ring under the head must be solid plastic
         for a in range(0, 360, 30):
             px, py = x + 2.4 * math.cos(math.radians(a)), y + 2.4 * math.sin(math.radians(a))
-            probe = cyl(0.1, SEAT_Z - 0.25, SEAT_Z - 0.05, px, py)
+            probe = cyl(0.1, seat_z - 0.25, seat_z - 0.05, px, py)
             assert abs(enclosure.intersect(probe).Volume() - probe.Volume()) < 1e-7, ("seat", x, y, a)
     assert spacer.intersect(cyl(ROTOR_CLEARANCE_D - 0.02, -1, 30)).Volume() < 1e-6
     for x, y, z in led_axes():
         # clear line of sight from the LED body straight up through the roof
-        assert enclosure.intersect(cyl(LED_HOLE_D - 0.02, z, TOP + 1, x, y)).Volume() < 1e-6, ("led", x, y)
+        assert enclosure.intersect(cyl(LED_HOLE_D - 0.02, z, top + 1, x, y)).Volume() < 1e-6, ("led", x, y)
         # and plastic all the way round the hole where it leaves the top face
         for a in range(0, 360, 15):
             r = LED_HOLE_D / 2 + 0.2
-            probe = cyl(0.1, TOP - 0.3, TOP - 0.1, x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a)))
+            probe = cyl(0.1, top - 0.3, top - 0.1, x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a)))
             assert abs(enclosure.intersect(probe).Volume() - probe.Volume()) < 1e-7, ("led rim", x, y, a)
         if single_shell:
             # A clear bore through the wall with an unbroken annulus on both sides.
@@ -312,11 +317,11 @@ def check(spacer, enclosure, *, single_shell=False):
         assert enclosure.intersect(sight).Volume() < 1e-6, ("led window", x, y)
         # and the wall carries on above the notch
         mid = -(HALF_X + D_IN + WALL / 2)
-        lintel = box(mid - 0.2, mid + 0.2, y - half, y + half, PCB_TOP + LED_WINDOW_H + 0.3, TOP - 1)
+        lintel = box(mid - 0.2, mid + 0.2, y - half, y + half, PCB_TOP + LED_WINDOW_H + 0.3, top - 1)
         assert abs(enclosure.intersect(lintel).Volume() - lintel.Volume()) < 1e-7, ("led lintel", x, y)
     assert not problems, problems
     # the top face is one flat plane apart from the four pockets
-    top_faces = [f for f in enclosure.Faces() if abs(f.Center().z - TOP) < 1e-6 and f.geomType() == "PLANE"]
+    top_faces = [f for f in enclosure.Faces() if abs(f.Center().z - top) < 1e-6 and f.geomType() == "PLANE"]
     assert len(top_faces) == 1, len(top_faces)
     return top_faces[0].Area()
 
@@ -340,12 +345,13 @@ def export_single_shell():
         assert shell.intersect(usb_tab_region(port, below)).Volume() < 1e-6, "USB tab insertion"
 
     assembly = cq.Assembly(name="NEMA17 single-shell enclosure")
-    for name, solid, color in (("cover", shell, (0.19, 0.23, 0.28)), ("tray", tray, (0.25, 0.29, 0.33))):
-        stem = str(OUT / f"tscircuit-nema17-single-shell-{name}-r1")
+    for name, revision, solid, color in (("cover", "r2", shell, (0.19, 0.23, 0.28)),
+                                         ("tray", "r1", tray, (0.25, 0.29, 0.33))):
+        stem = str(OUT / f"tscircuit-nema17-single-shell-{name}-{revision}")
         cq.exporters.export(solid, stem + ".step")
         cq.exporters.export(solid, stem + ".stl", tolerance=0.02, angularTolerance=0.1)
         assembly.add(solid, name=name, color=cq.Color(*color))
-    assembly.export(str(OUT / "tscircuit-nema17-single-shell-assembly-r1.step"))
+    assembly.export(str(OUT / "tscircuit-nema17-single-shell-assembly-r2.step"))
 
 
 def main():

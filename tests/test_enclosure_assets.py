@@ -279,12 +279,20 @@ class EnclosureAssetsTest(unittest.TestCase):
                     for x, y in bolts:
                         self.assertEqual(levels(x - math.copysign(2.6, x), y), [0.0, 3.4])
 
-    def test_nema17_single_shell_has_round_side_ports(self):
+    def test_nema17_single_shell_bolt_seats_and_round_side_ports(self):
         assets = ROOT / "dist/assets/nema17-single-shell"
         catalog = json.loads((assets / "catalog.json").read_text())
         cover = next(p for p in catalog["parts"] if p["id"] == "top")
         mesh = (assets / cover["stl"]).read_bytes()
         triangles = [(r[3:6], r[6:9], r[9:12]) for r in struct.iter_unpack("<12fH", mesh[84:])]
+        self.assertAlmostEqual(max(v[2] for tri in triangles for v in tri), 14.3, places=4)
+        # Probe the flat annulus beneath each screw head, in assembly coordinates.
+        for x in (-15.5, 15.5):
+            for y in (-15.5, 15.5):
+                seats = [tri[0][2] for tri in triangles
+                         if max(v[2] for v in tri) - min(v[2] for v in tri) < 1e-4
+                         and face_crosses_xy(tri, x + 2.4, y)]
+                self.assertAlmostEqual(max(seats), 10.6, places=4)
         # Project both faces of the LED wall into YZ. A circular loop of plastic
         # must surround each empty aperture, including below it on the skirt.
         for wall_x in (-22.65, -21.45):
