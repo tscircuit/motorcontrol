@@ -2,6 +2,7 @@ import { SiteHeader } from "./site-header";
 import {
   nema14EnclosureCatalog,
   nema17FlatTopEnclosureCatalog,
+  nema17SingleShellCatalog,
   nema23EnclosureCatalog,
 } from "./enclosure-catalog";
 import type { EnclosurePart } from "./enclosure-catalog";
@@ -57,6 +58,33 @@ function EnclosurePartRow({
         </p>
       </div>
     </li>
+  );
+}
+
+function Nema17SingleShellSection() {
+  const catalog = nema17SingleShellCatalog;
+  const root = "assets/nema17-single-shell/";
+  return (
+    <section aria-labelledby="nema17-single-shell-heading" className="mt-5">
+      <h2 id="nema17-single-shell-heading" className="text-2xl font-semibold tracking-tight">
+        NEMA17 single-shell enclosure
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        {catalog.footprint_mm.join(" × ")} × 14.3 mm assembled · PCB v{catalog.board_revision} · Fit-test draft
+      </p>
+      <p className="mt-3 text-sm text-slate-600">
+        The cover extends to the motor and hides the tray on all four sides except directly below the USB-C ports.
+      </p>
+      <p className="mt-3 text-sm">
+        <a className={linkClass} href={root + catalog.assembly_step} download>Download assembled STEP</a>
+      </p>
+      <ul aria-label="NEMA17 single-shell parts" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        {catalog.parts.map((part) => (
+          <EnclosurePartRow key={part.id} part={part} root={root} idPrefix="nema17-single-shell"
+            dimensions={`${(part.footprint_mm ?? catalog.footprint_mm).join(" × ")} × ${part.height_mm} mm.`} />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -320,6 +348,7 @@ export function AssetsPage() {
           <p className="mt-1 text-sm text-slate-600">
             Download printable motor spacers and controller enclosures.
           </p>
+          <Nema17SingleShellSection />
           <Nema17FlatTopEnclosureSection />
           <Nema14EnclosureSection />
           <Nema23EnclosureSection />
