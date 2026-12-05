@@ -14,6 +14,7 @@ export type EnclosureCatalog<Pitch extends number | readonly [number, number] = 
   footprint_mm: readonly [number, number];
   mounting_pitch_mm: Pitch;
   print_plate?: string;
+  assembly_step?: string;
   parts: readonly EnclosurePart[];
   sha256: Record<string, string>;
 };
@@ -94,6 +95,46 @@ export const nema17FlatTopEnclosureCatalog: EnclosureCatalog = {
   },
 };
 
+export const nema17SingleShellCatalog: EnclosureCatalog = {
+  revision: "r1",
+  status: "Fit-test draft. Physical fit unverified.",
+  board_revision: "1.0.58",
+  footprint_mm: [45.3, 45.32],
+  mounting_pitch_mm: 31,
+  assembly_step: "tscircuit-nema17-single-shell-assembly-r1.step",
+  parts: [
+    {
+      id: "top",
+      title: "Outer shell",
+      stl: "tscircuit-nema17-single-shell-cover-r1.stl",
+      step: "tscircuit-nema17-single-shell-cover-r1.step",
+      notes: "Each indicator has a Ø3 mm side hole and a Ø1.5 mm top hole. Print with the flat outer face down.",
+      height_mm: 12.15,
+    },
+    {
+      id: "bottom",
+      title: "Inset motor-side tray",
+      stl: "tscircuit-nema17-single-shell-tray-r1.stl",
+      step: "tscircuit-nema17-single-shell-tray-r1.step",
+      notes: "The board rests on four sleeves. Two tabs close the slots beneath the USB-C sockets. Print with the motor face down.",
+      footprint_mm: [42.3, 43.82],
+      height_mm: 4.7,
+    },
+  ],
+  sha256: {
+    "tscircuit-nema17-single-shell-assembly-r1.step":
+      "b4d0e37ed75cb3e0f94b06428c5e0c17079b73cbd900066af551945ade6cb3f1",
+    "tscircuit-nema17-single-shell-cover-r1.step":
+      "3279a14dc1d9d0b48b658dee11bac89041f220705f76578733a13e3b95ff74fb",
+    "tscircuit-nema17-single-shell-cover-r1.stl":
+      "2f5548614cc9739bdf8e5eb529087f6f4def5ed1bc55f85ac047114725308550",
+    "tscircuit-nema17-single-shell-tray-r1.step":
+      "1a824cc217305618ee22fe5143448dd913c053bfda1ea179276b264fc12464c8",
+    "tscircuit-nema17-single-shell-tray-r1.stl":
+      "ba258fefd2a19011f07280df195acc832279cc8a21dc43df5642821876f61d67",
+  },
+};
+
 export const nema23EnclosureCatalog: EnclosureCatalog<readonly [number, number]> = {
   revision: "r2",
   status: "Fit-test draft. Physical fit unverified.",
@@ -134,6 +175,7 @@ export const nema23EnclosureCatalog: EnclosureCatalog<readonly [number, number]>
 };
 
 export const enclosureCatalogs = {
+  "nema17-single-shell": nema17SingleShellCatalog,
   "nema17-flat-top-enclosure": nema17FlatTopEnclosureCatalog,
   "nema14-enclosure": nema14EnclosureCatalog,
   "nema23-enclosure": nema23EnclosureCatalog,

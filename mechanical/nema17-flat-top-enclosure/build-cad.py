@@ -9,6 +9,7 @@ motor connector faces +X.
 Writes STEP and STL to the ignored models/ folder next to this file and the
 design report to reports/.
 """
+import argparse
 import json
 import math
 import pathlib
@@ -71,6 +72,14 @@ LED_HOLE_D = 1.5
 LED_WINDOW_W = 4.0             # along the wall
 LED_WINDOW_H = 2.4             # above the PCB top; open at the seam
 LED_WINDOW_R = 1.0             # top corner radius
+
+# Full-height shell variant. The two tray tabs run inside the USB entry slots.
+SHELL_BOTTOM = 0.15         # stand clear of the motor so the screw posts seat first
+USB_SLOT_MARGIN = 0.40
+USB_TAB_MARGIN = 0.12       # leaves 0.28 mm per side in each slot
+USB_TAB_TOP = PCB_TOP - 0.30
+SIDE_LED_D = 3.0
+SIDE_LED_Z = PCB_TOP + SIDE_LED_D / 2
 
 D_IN = EDGE_GAP
 D_OUT = EDGE_GAP + WALL
@@ -187,9 +196,28 @@ def build_spacer():
 
 
 # ================================= enclosure ==================================
-def build_enclosure():
-    shell = outline(D_OUT, SKIRT_BOTTOM, TOP).faces(">Z").edges().chamfer(TOP_CHAMFER).val()
-    shell = shell.cut(outline(D_IN, SKIRT_BOTTOM - 1, CEILING).val())
+def side_led_bore(y, diameter, x0, x1):
+    return cq.Solid.makeCylinder(diameter / 2, x1 - x0,
+                                 cq.Vector(x0, y, SIDE_LED_Z), cq.Vector(1, 0, 0))
+
+
+def usb_tab_region(port, bottom):
+    return box(port["min"][0] - USB_TAB_MARGIN, port["max"][0] + USB_TAB_MARGIN,
+               HALF_Y - 1, WALL_OUT_Y + 1, bottom, USB_TAB_TOP)
+
+
+def build_inset_tray(spacer):
+    # The narrower floor keeps all four original bolt sleeves and underside reliefs.
+    tray = spacer.intersect(outline(0, 0, BASE_HEIGHT).val())
+    for port in USB:
+        tray = tray.fuse(spacer.intersect(usb_tab_region(port, -1)))
+    return tray.clean()
+
+
+def build_enclosure(*, single_shell=False):
+    bottom = SHELL_BOTTOM if single_shell else SKIRT_BOTTOM
+    shell = outline(D_OUT, bottom, TOP).faces(">Z").edges().chamfer(TOP_CHAMFER).val()
+    shell = shell.cut(outline(D_IN, bottom - 1, CEILING).val())
     step = PCB_TOP + POST_FOOT_H
     flare = (POST_D - POST_FOOT_D) / 2
     for x, y in HOLES:
@@ -205,13 +233,18 @@ def build_enclosure():
     for e in USB:
         shell = shell.cut(box(e["min"][0] - CLEAR, e["max"][0] + CLEAR, HALF_Y - 1, 30,
                               PCB_TOP - 1, e["max"][2] + CLEAR))
+        if single_shell:
+            shell = shell.cut(box(e["min"][0] - USB_SLOT_MARGIN, e["max"][0] + USB_SLOT_MARGIN,
+                                  HALF_Y - 1, 30, bottom - 1, PCB_TOP))
     shell = shell.cut(usb_recess())
     # JST PH: the PHR-4 plug comes in through the +X wall.
     j = ENV["J1"]
-    shell = shell.cut(box(HALF_X - 1, 30, j["min"][1] - CLEAR, j["max"][1] + CLEAR, PCB_TOP - 1, CEILING))
+    sill = PCB_TOP - SEAM_GAP / 2 if single_shell else PCB_TOP - 1
+    shell = shell.cut(box(HALF_X - 1, 30, j["min"][1] - CLEAR, j["max"][1] + CLEAR, sill, CEILING))
     for x, y, z in led_axes():
         shell = shell.cut(cyl(LED_HOLE_D, z, TOP + 1, x, y))
-        shell = shell.cut(led_window(y))
+        window = side_led_bore(y, SIDE_LED_D, -30, -HALF_X + 1) if single_shell else led_window(y)
+        shell = shell.cut(window)
     if VENTS:
         for t in (-10, -5, 0, 5, 10):
             shell = shell.cut(box(-30, -HALF_X + 1, t - 0.6, t + 0.6, PCB_TOP + 1.6, PCB_TOP + 5.0))
@@ -230,7 +263,7 @@ def build_enclosure():
 
 
 # ================================== checks ====================================
-def check(spacer, enclosure):
+def check(spacer, enclosure, *, single_shell=False):
     pcb = outline(0, PCB_BOTTOM, PCB_TOP).val()
     problems = []
     for label, solid in (("spacer", spacer), ("enclosure", enclosure)):
@@ -262,6 +295,17 @@ def check(spacer, enclosure):
             r = LED_HOLE_D / 2 + 0.2
             probe = cyl(0.1, TOP - 0.3, TOP - 0.1, x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a)))
             assert abs(enclosure.intersect(probe).Volume() - probe.Volume()) < 1e-7, ("led rim", x, y, a)
+        if single_shell:
+            # A clear bore through the wall with an unbroken annulus on both sides.
+            outer, inner = -(HALF_X + D_OUT) + 0.01, -(HALF_X + D_IN) - 0.01
+            bore = side_led_bore(y, SIDE_LED_D - 0.02, outer - 1, inner + 0.02)
+            assert enclosure.intersect(bore).Volume() < 1e-6, ("side LED bore", x, y)
+            sight = side_led_bore(y, 0.5, outer - 1, x)
+            assert enclosure.intersect(sight).Volume() < 1e-6, ("side LED", x, y)
+            rim = side_led_bore(y, SIDE_LED_D + 0.4, outer, inner).cut(
+                side_led_bore(y, SIDE_LED_D + 0.02, outer, inner))
+            assert rim.cut(enclosure).Volume() < 1e-6, ("side LED rim", x, y)
+            continue
         # nothing of the cover between the LED and the outside through its side notch
         half = LED_WINDOW_W / 2 - LED_WINDOW_R
         sight = box(-30, x, y - half, y + half, PCB_TOP + 0.01, PCB_TOP + LED_WINDOW_H - LED_WINDOW_R)
@@ -277,7 +321,39 @@ def check(spacer, enclosure):
     return top_faces[0].Area()
 
 
+def export_single_shell():
+    tray = build_inset_tray(build_spacer())
+    shell, _ = build_enclosure(single_shell=True)
+    check(tray, shell, single_shell=True)
+
+    # Lower the shell over the board and tray. In its moving frame each obstacle
+    # sweeps down from its final position until it has cleared the skirt.
+    below = SHELL_BOTTOM - 1
+    for name, part in ENV.items():
+        lo, hi = part["min"], part["max"]
+        gap = CLEAR - 0.05
+        path = box(lo[0] - gap, hi[0] + gap, lo[1] - gap, hi[1] + gap, below, hi[2] + gap)
+        assert shell.intersect(path).Volume() < 1e-6, ("insertion", name)
+    # The PCB footprint also bounds the entire inset tray except the USB tabs.
+    assert shell.intersect(outline(0, below, PCB_TOP).val()).Volume() < 1e-6
+    for port in USB:
+        assert shell.intersect(usb_tab_region(port, below)).Volume() < 1e-6, "USB tab insertion"
+
+    assembly = cq.Assembly(name="NEMA17 single-shell enclosure")
+    for name, solid, color in (("cover", shell, (0.19, 0.23, 0.28)), ("tray", tray, (0.25, 0.29, 0.33))):
+        stem = str(OUT / f"tscircuit-nema17-single-shell-{name}-r1")
+        cq.exporters.export(solid, stem + ".step")
+        cq.exporters.export(solid, stem + ".stl", tolerance=0.02, angularTolerance=0.1)
+        assembly.add(solid, name=name, color=cq.Color(*color))
+    assembly.export(str(OUT / "tscircuit-nema17-single-shell-assembly-r1.step"))
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--single-shell", action="store_true", help="build the full-height shell and inset tray")
+    if parser.parse_args().single_shell:
+        export_single_shell()
+        return
     spacer = build_spacer()
     enclosure, reliefs = build_enclosure()
     top_area = check(spacer, enclosure)
