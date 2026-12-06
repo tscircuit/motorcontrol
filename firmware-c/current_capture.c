@@ -6,7 +6,7 @@
 #include "hardware/sync.h"
 #include "pico/stdlib.h"
 #include <string.h>
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847)
 #include "stall_estimator.h"
 static uint64_t analysis_cursor;
 void current_capture_analyze(void);
@@ -98,7 +98,7 @@ void current_capture_read(current_frame_t *f, bool connected) {
 }
 void current_capture_drop(unsigned bins) { dropped += bins * CURRENT_BIN_PAIRS; }
 
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847)
 /* Independent of the USB export cursor. Bounded by the DMA ring, with explicit
    data-loss reporting rather than silently scoring overwritten samples. */
 void current_capture_analyze(void) {

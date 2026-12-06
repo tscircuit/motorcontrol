@@ -55,6 +55,12 @@ Updated firmware advertises `deceleration_supported: true`. Start a half-step jo
 
 The tail ends at the profile’s low starting rate before releasing coils. It is speed ramping, not current control. Keep sending heartbeats through deceleration. `stop`, faults and heartbeat expiry still disable outputs immediately. `decelerate` does not bypass any thermal, sensor or driver protection.
 
+### Idle holding
+
+Native stepper firmware advertises `hold_position_supported: true`. Send `{"cmd":"decelerate","hold_position":true}` to retain the last coil phase after the braking tail, or add `"hold_position":true` to a finite `start` to hold at its target. Omit the field for the existing behavior. Decelerating a stopped motor never energizes it.
+
+During a hold, telemetry reports `motion_mode: "stopped"`, `motor_enabled: true`, and `motor_holding: true`. The controller emits no steps. Keep sending heartbeats. An explicit stop, lost USB or heartbeat, or a protection trip releases the coils. A heartbeat by itself never restores a released hold.
+
 ## Commanded position reference
 
 `position_full_steps` accumulates signed commanded increments across all moves, normalized to full steps. Half-step output adds/subtracts 0.5; full-step output adds/subtracts 1. This is not an encoder measurement and does not count initial alignment or external motion. It starts at zero for each controller run.
@@ -78,6 +84,14 @@ The RP2040 profile reports `min_speed_sps: 0`, `max_speed_sps: null`: speeds mus
 Automatic moving telemetry has `compact: true` and omits static capabilities/identity; merge it into the last full snapshot. Full `status` replies and completion frames replace that snapshot. Continuous status polling during motion is unnecessary.
 
 
+## NEMA23 WAGO motor-rail measurement
+
+The DRV8462 Rev N target advertises `capabilities.protected_rail_voltage_supported`.
+Full and compact telemetry include `protected_rail_voltage_v` in volts at the driver,
+downstream of the eFuse and reverse-blocking diode. A valid zero represents a
+discharged rail. A missing or invalid INA226 sample gives `null`. The upstream
+PD voltage request is reported separately in `pd_voltage_requested`.
+
 ## DRV8825 RGB / USB-PD additions (protocol 3)
 
 `capabilities.led_colors` and `capabilities.pd_voltages` advertise controls; absent/empty fields leave older boards unchanged.
@@ -99,7 +113,7 @@ stream and pulse-test support false, and report unavailable measurements as null
 transitions, not STEP pulses or shaft feedback. It rejects unsupported board
 controls rather than touching the latest board's PD/RGB/ADC pins. Existing web
 pages discover these capabilities without changes. The following STEP/ADC
-additions apply to the DRV8825/DRV8452 targets.
+additions apply to the DRV8825 and both NEMA23 targets.
 
 The DRV8825/RGB native application retains protocol 3 and all dashboard commands. Full telemetry adds `firmware: "native-c-pio"`, `firmware_version`, and `firmware_build` (source/configuration fingerprint). `capabilities.hardware_pulse_timing` is true and `max_step_pulse_hz` is 200000. Speed remains selected increments/sec, but requests are rejected when `speed_sps * 16 / resolution_factor` exceeds that hardware pulse limit. Minimum selected speed is 0.01 increments/sec.
 
@@ -189,7 +203,7 @@ estimator do not gain it merely by sharing a USB name.
 
 ### Gantry soft limits
 
-C firmware on DRV8825 and DRV8452 boards advertises
+C firmware on DRV8825 and both NEMA23 boards advertises
 `capabilities.soft_limits_supported`. While stopped, send
 `{"cmd":"set_soft_limits","enabled":true,"min_full_steps":-100,"max_full_steps":100}`.
 Bounds must be finite, ordered multiples of 1/16 full step, within ±1 billion

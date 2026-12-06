@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const elements=new Map();
 function element(id){if(!elements.has(id))elements.set(id,{id,value:'',disabled:false,textContent:'',style:{},replaceChildren(...children){this.children=children;},classList:{toggle(){}},addEventListener(type,fn){this[type]=fn;},getBoundingClientRect(){return {width:640,height:300};},getContext(){return new Proxy({},{get:()=>()=>{}});}});return elements.get(id);}
-const context={document:{getElementById:element,createElement:()=>({}),addEventListener(){},hidden:false},window:{isSecureContext:true,addEventListener(){},devicePixelRatio:1},navigator:{serial:{addEventListener(){}}},ResizeObserver:class{observe(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,TextDecoder,console};
+const context={BoardControls:require("../dist/board-controls.js"),document:{getElementById:element,createElement:()=>({}),addEventListener(){},hidden:false},window:{isSecureContext:true,addEventListener(){},devicePixelRatio:1},navigator:{serial:{addEventListener(){}}},ResizeObserver:class{observe(){}},setInterval(){},setTimeout,clearTimeout,TextEncoder,TextDecoder,console};
 vm.createContext(context);vm.runInContext(fs.readFileSync(__dirname+'/../dist/app.js','utf8'),context);
 const run=code=>vm.runInContext(code,context);
 const telemetry={type:'telemetry',protocol:3,threshold_c:45,temperature_c:25,device_name:'<Left motor>',usb_name:'<Left motor>',device_id:'test123',usb_name_supported:true,motor_enabled:false};
@@ -57,3 +57,43 @@ context.packet=JSON.stringify({...modern,motor_enabled:true,motor_power_ready:tr
 assert.equal(element('applyPd').disabled,true);assert.equal(element('applyLed').disabled,false);
 run('lastSeen=0;controls()');assert.equal(element('applyPd').disabled,true);assert.equal(element('applyLed').disabled,true);
 console.log('PASS DRV8825 RGB/current controls, power settling, motion and stale gating');
+
+// Exercise the quick start with the same receive/controls path as the full bench.
+context.URL = URL;
+context.location = { href: "https://example.test/motor-bench.html?setup=nema17" };
+context.history = { replaceState() {} };
+context.document.body = { classList: { add() {}, remove() {} }, dataset: {} };
+context.document.querySelectorAll = () => [];
+const kitScript = fs.readFileSync(__dirname + "/../dist/kit-setup.js", "utf8");
+const kitBoard = {
+ ...modern, board_id: "rp2040_drv8825_pd",
+ capabilities: { ...modern.capabilities, full_steps_per_revolution: 200 },
+};
+const step = () => context.document.body.dataset.kitStep;
+function receiveKit(fields) {
+ context.packet = JSON.stringify({ ...kitBoard, ...fields });
+ run("receive(packet)");
+}
+vm.runInContext(kitScript, context);
+assert.equal(step(), "connect");
+assert.equal(element("mode").value, "steps");
+assert.equal(element("steps").value, "20");
+assert.equal(element("speed").value, "40");
+receiveKit({ motor_power_ready: false });
+assert.equal(step(), "power");
+assert.equal(element("start").disabled, true);
+receiveKit({ motor_power_ready: true, alarm_active: true });
+assert.equal(element("start").disabled, true);
+receiveKit({ motor_power_ready: true });
+assert.equal(step(), "move");
+assert.equal(element("start").disabled, false);
+receiveKit({ motor_power_ready: true, motor_enabled: true });
+receiveKit({ motor_power_ready: true, steps_executed: 20, stop_reason: "Step move complete" });
+assert.equal(step(), "done");
+run("lastSeen=0;controls()");
+assert.equal(step(), "connect");
+assert.equal(element("start").disabled, true);
+receiveKit({ board_id: "rp2040_drv8452_nema23" });
+assert.equal(context.window.kitSetup, undefined);
+assert.ok(run("port"), "Leaving the guide retains the connected port");
+console.log("PASS quick start presets, power, alarm, completion, stale telemetry and board fallback");

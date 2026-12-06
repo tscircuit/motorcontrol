@@ -1,10 +1,10 @@
 # Motor driver firmware
 
-**All three retained board generations have separate native C targets.** See the [firmware target directory](firmware-c/boards/README.md): second-generation NEMA17/DRV8847, latest NEMA17/DRV8825 (PCB 1.0.42), and NEMA23/DRV8452 (PCB 1.3.2). The oldest ordered NEMA17 board is retired. The latest NEMA17 target remains the default and retains its existing behavior. Build and flash the matching UF2 using the [native installation guide](firmware-c/README.md). All targets use the existing public dashboard and gantry protocol. The sections below describe retained MicroPython firmware as a migration reference.
+For the NEMA23 WAGO board marked **REV N / PROTOTYPE**, use the [DRV8462 firmware and bring-up guide](firmware-c/boards/nema23-drv8462-1.4.27/README.md). The earlier NEMA23 PCB 1.3.2 uses the DRV8452 image. The [native target directory](firmware-c/boards/README.md) lists all stepper boards, build selectors and USB identities. The sections below cover the dashboard and the legacy MicroPython migration reference.
 
 MicroPython motor-control firmware with a Web Serial dashboard. Motion and safety logic are separated from driver chips, board wiring, and MCU services so additional hardware can reuse the controller and protocol.
 
-[Public dashboard](https://motorcontrol.tscircuit.com) · [Porting guide](docs/architecture.md) · [Serial protocol](docs/protocol.md)
+[Get started](https://motorcontrol.tscircuit.com) · [Motor bench](https://motorcontrol.tscircuit.com/motor-bench.html) · [Porting guide](docs/architecture.md) · [Serial protocol](docs/protocol.md)
 
 [Stall-testing record](stall-testing/README.md): fixture procedure, original recordings, model validation and incomplete mounted-XY homing attempts.
 
@@ -106,6 +106,51 @@ CI runs host tests, JavaScript checks, and firmware staging. Host tests exercise
 
 ## Dashboard deployment
 
+The [Assets page](https://motorcontrol.tscircuit.com/assets.html) offers printable
+backface spacers, enclosure STEP and STL files, and rotatable previews.
+
+The [NEMA17 flat-top enclosure](mechanical/nema17-flat-top-enclosure/) is a
+spacer tray and cover for PCB v1.0.58 with a single flat top face, side-facing
+USB-C and JST openings, and a top hole and side-wall notch for each LED. It walls in the PCB edge, so
+it measures 45.3 × 45.32 mm. Physical fit is not yet verified.
+
+The [NEMA14 WAGO enclosure](mechanical/nema14-enclosure/) has a 35.2 × 35.2 mm
+motor interface, two USB-C plug collars, an open WAGO service bay, and a bottom
+housing with a pin pocket and Ø22.6 mm center opening. Both parts have STEP
+and STL downloads and rotatable 3D previews.
+
+The [NEMA23 rear enclosure](mechanical/nema23-enclosure/) fits the geometry of
+Rishabh's v1.4.27 WAGO-style PCB. The scalloped tray and flat cover use the
+50 × 32 mm rear screw pattern. Both USB-C ports and the four spring clamps are
+accessible with the cover installed. The assembly is ready for a first fit print.
+
+The editable page is `src/assets-page.tsx`, and its typed enclosure catalog is
+`src/enclosure-catalog.tsx`. Preview controls remain in `src/enclosure-assets.ts`.
+Run `npm ci`, `npm run check:assets`, and `npm run build:assets`. React renders
+the TSX to committed static `dist/assets.html`; the catalog JSON and preview
+JavaScript are generated too, because deployment serves `dist/` directly.
+Do not edit the generated HTML. CI checks all generated outputs for drift.
+The STL/STEP files remain CAD exports, with exact native CadQuery Python source;
+no equivalent TSX geometry generator is claimed. Fit notes and source reports
+are kept outside the public `dist/` tree.
+
+The [Assets viewer](https://motorcontrol.tscircuit.com/assets.html) lists the
+printable `backface-spacer-4mm` STLs for NEMA 8, 11, 14, 17, 23, and 34,
+plus a `backface-spacer-10mm` STL for NEMA 17. The 10 mm variant uses a
+1 mm base and four 9 mm sleeves, a 42 mm face, 31 mm hole pitch,
+3.4 mm screw clearance, and 22.6 mm center clearance.
+The STL files, parametric OpenSCAD source, and frame dimensions are in
+[`dist/assets/`](dist/assets/). The dimensions follow the linked motor
+drawings. Check the hole pitch and clearances against your specific motor.
+
+Run `python3 scripts/build_spacer_assets.py` with OpenSCAD on PATH to regenerate
+the STLs. Both heights share `backface-spacer-4mm.scad`; set `total_height = 10`
+to edit the taller NEMA 17 variant in OpenSCAD. To rebuild the Assets page's Tailwind stylesheet, run
+`npx --yes tailwindcss@3.4.19 --content ./dist/assets.html --minify -o ./dist/assets/viewer.css`.
+
+The dashboards share the Assets page’s Tailwind palette. Edit `src/dashboard.css`
+and run `npm run build:dashboard-css` to rebuild the committed `dist/style.css`.
+
 The Vercel project `tscircuit/motorcontrol` is connected to this repository. Production deployments from `main` serve only `dist/` at https://motorcontrol.tscircuit.com. `vercel.json` configures a static deployment with no install/build step. `.vercelignore` excludes firmware, tests, scripts, and docs from CLI uploads.
 
 Cloudflare DNS: `motorcontrol` is a DNS-only CNAME to `9009e8f2bfd94482.vercel-dns-016.com`. Vercel manages HTTPS. For a manual production deployment, use `vercel deploy --prod --scope tscircuit` from the linked repository root. Local Vercel state and environment files are ignored by Git.
@@ -136,6 +181,8 @@ Open `/gantry.html`, connect two different controllers as X and Y, then hold arr
 
 Input dispatch happens immediately on press/release and is reconciled every 16 ms. Each axis has its own in-flight command, so a slow acknowledgement from X never blocks Y. The firmware `jog` command starts without the finite-move alignment dwell, resumes braking without releasing coils, and retargets speed while preserving the current ramp rate. Direction changes restart at the low starting rate immediately. Release decelerates only the released axis; another press need not wait for stopped telemetry. Space/Escape and explicit stops clear held input. Settings use selected increments; GOTO continues using half steps for exact saved coordinates.
 
+On the gantry and single motor pages, enable **Hold position when idle** to keep the coils energized after releasing the arrows or joystick, or after a saved-position GOTO. On a gantry, an axis can hold while the other moves. Stop (Space/Esc), turning off the checkbox, loss of focus or connection, and firmware protection trips release the coils. Holding uses the board's configured drive current and can warm the motor. The checkbox requires updated native firmware on each connected axis.
+
 Controllers must advertise `fixed_ramp_ms: 400`. Upload updated `core/controller.py`, `core/motion.py`, and `boards/rp2040_drv8847.py` in maintenance mode. Existing names and alarm settings are preserved.
 
 There are no travel limits, homing, or coordinated XY trajectories. Watch physical travel. Stop releases holding torque. Half stepping can increase heat because it alternates one and two energized coils. Current and position are not measured by this firmware.
@@ -143,6 +190,14 @@ There are no travel limits, homing, or coordinated XY trajectories. Watch physic
 Run `node tests/test_gantry.cjs` and `python3 -m unittest discover -s tests` for controller regression tests. Physical gantry validation remains necessary before use.
 
 Scheduler lateness and slow jog transitions no longer trigger automatic motion shutdowns. Lateness counters remain diagnostic. Commands, connection/heartbeat loss, and board faults retain their existing handling.
+
+## 3 axis gantry
+
+Open `/three-axis-gantry.html` and connect three different controllers as X, Y, and Z. Left/Right jog X and Up/Down jog Y. **Shift + Up** jogs Z positive and **Shift + Down** jogs Z negative. The axis is selected on the initial arrow press and remains selected until that arrow is released, even if Shift is released first. Release and press the arrow again to change axes. Dedicated on-screen Z buttons can be held alongside the X/Y arrows; the joystick continues to control X/Y.
+
+Each axis has an independent target speed (in the selected steps/sec), direction reversal, board controls, live charts, and soft limits. Arrow jogging uses that axis’s target; joystick deflection scales X and Y against their own targets. GOTO scales speeds for a common planned arrival time without exceeding any axis’s target, converting to each board’s finest supported step size. SAVE/GOTO includes all three commanded coordinates, with separate browser storage from the two-board gantry and single-motor pages. All three boards must be connected and healthy to jog or return to a saved position. Release decelerates the selected axis; Stop, Space/Escape, focus loss, or a board fault stops all three. The existing firmware protocol supports each controller independently; no new firmware target is required.
+
+Run `node tests/test_three_axis_gantry.cjs` for keyboard routing, three-axis motion, stop handling, and saved-position regression checks. Physical three-axis gantry motion has not been validated.
 
 ## Three saved gantry positions
 
@@ -218,3 +273,9 @@ clipping or conversion errors are excluded, never displayed as zero current.
 
 Run `node tests/test_current_chart.cjs` and `scripts/test_native.sh` for graph
 aggregation and native capture-statistics regression checks.
+
+## Motorcontrol Desktop
+
+[Native USB dashboards, NEMA17 firmware updates and desktop builds](desktop/README.md)
+
+[NEMA17 kit booklet](dist/manual/NEMA17-Kit-Booklet.pdf) · [Duplex print sheet](dist/manual/NEMA17-Kit-Booklet-Duplex-Print.pdf) · [Editable Word file](docs/manual/NEMA17-Kit-Booklet.docx)

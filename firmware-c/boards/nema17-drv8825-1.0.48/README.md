@@ -1,8 +1,12 @@
 # NEMA17 DRV8825 with PD sensing
 
-Build with `-DMOTOR_BOARD=drv8825_pd`. Firmware 1.0.23 targets PCB 1.0.48
+Build with `-DMOTOR_BOARD=drv8825_pd`. Firmware 1.0.25 targets PCB 1.0.48
 (and 1.0.47 with the same populated sensing circuits). Board ID is
 `rp2040_drv8825_pd`. The existing `drv8825` target supports PCB 1.0.42.
+
+The single-motor and gantry dashboards can hold the final coil phase after a jog
+or saved-position move. Stop, loss of heartbeat, or loss of qualified PD power
+releases the coils.
 
 GPIO7 reads active-high POWER_GOOD with internal pulls disabled. INA226 at
 I²C1 address 0x40 measures raw PWR USB VBUS. GPIO26/27 also serve TMP102.

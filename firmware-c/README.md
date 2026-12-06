@@ -1,10 +1,10 @@
 # Native RP2040 motor firmware
 
-Native firmware runs directly on the RP2040 using the Raspberry Pi Pico SDK. No MicroPython runtime or filesystem is needed. There are [five distinct stepper hardware targets](boards/README.md): NEMA14/A4988 (`nema14_a4988`, PCB 1.13.2), older NEMA17/DRV8847 (`nema17_drv8847`), latest NEMA17/DRV8825 (`drv8825`, PCB 1.0.42), and NEMA23/DRV8452 (`nema23_drv8452`, PCB 1.3.2). The default remains **DRV8825 / RGB**; the build command below produces that image. Never flash it onto a different PCB. The [DRV8847 guide](boards/nema17-drv8847/README.md) covers its separate four-input coil backend; the STEP/ADC/RGB/PD details below describe DRV8825.
+Native firmware runs directly on the RP2040 using the Raspberry Pi Pico SDK. No MicroPython runtime or filesystem is needed. The [native stepper target directory](boards/README.md) lists the supported NEMA14, NEMA17 and NEMA23 PCB revisions. The default remains **DRV8825 / RGB**; the build command below produces that image. Never flash it onto a different PCB. The [DRV8847 guide](boards/nema17-drv8847/README.md) covers its separate four-input coil backend; the STEP/ADC/RGB/PD details below describe DRV8825.
 
 For NEMA14, use the [dedicated A4988 guide](boards/nema14-a4988/README.md); its fixed supply, pins, 400-step motor and lack of current sensing differ from the defaults below.
 
-For PCB 1.0.48 with POWER_GOOD and INA226, use `-DMOTOR_BOARD=drv8825_pd` and the [PD-sensing guide](boards/nema17-drv8825-1.0.48/README.md). This target reports firmware 1.0.21.
+For PCB 1.0.48 with POWER_GOOD and INA226, use `-DMOTOR_BOARD=drv8825_pd` and the [PD-sensing guide](boards/nema17-drv8825-1.0.48/README.md). This target reports firmware 1.0.25.
 
 ## Build and install
 
@@ -76,9 +76,11 @@ Rate differences include whole PIO tick quantization, four-cycle segment transit
 
 Full telemetry includes `firmware_build`, a fingerprint of the compiled application sources, SDK version and initial settings. This lets a live device be checked against its build rather than only the fixed version string. Compact telemetry includes the active resolution, target speed and direction, so changing jog units is reflected during motion.
 
-## NEMA23 / DRV8452 target
+## NEMA23 targets
 
-Build the separate `-DMOTOR_BOARD=nema23_drv8452` image for the published NEMA23 1.3.2 PCB. See [NEMA23.md](NEMA23.md) for exact wiring, current scale, explicit power arming, PD requirements, thermal limits and physical validation status.
+For the WAGO board marked **REV N / PROTOTYPE**, select `nema23_drv8462`. The board guide includes the downloadable UF2, connector pin numbers and first power-up checks. [DRV8462 Rev N guide](boards/nema23-drv8462-1.4.27/README.md)
+
+Build the separate `-DMOTOR_BOARD=nema23_drv8452` image for the published NEMA23 1.3.2 PCB. See [NEMA23.md](NEMA23.md) for exact wiring, current scale, automatic motor power setup, PD requirements, thermal limits and physical validation status.
 
 ### NEMA23 current controls
 
@@ -104,3 +106,5 @@ Telemetry adds `stop_on_detected_fault`, `reported_fault`, `hardware_motion_inhi
 ### Immediate power changes (1.0.9)
 
 Firmware 1.0.9 removes fixed NEMA23 discharge, rearm and voltage-settling delays. `power_rearm_remaining_ms` is zero. A voltage request isolates the driver and writes the PD controller on the next service cycle; successful communication permits an explicit enable immediately. Driver wake/SPI timing and the protected-rail startup failure timeout remain, with no minimum wait before a successful enable. Older firmware's discharge response is still supported by the dashboard.
+
+NEMA23 firmware 1.0.18 prepares the rail automatically when a motor voltage is selected. Select 5 V for standby. The dashboard also completes this sequence on earlier NEMA23 firmware. On WAGO Rev N it displays measured motor rail voltage after the eFuse.

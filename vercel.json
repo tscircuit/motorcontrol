@@ -3,5 +3,12 @@
   "framework": null,
   "buildCommand": "",
   "installCommand": "",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/assets/nema17-enclosure/:label(label-preview\\.png|tscircuit-nema17-sticker-v6\\.(?:pdf|svg)|tscircuit-nema17-sticker-sheet-v6\\.pdf)",
+      "destination": "/assets/nema17-label/:label",
+      "permanent": true
+    }
+  ]
 }

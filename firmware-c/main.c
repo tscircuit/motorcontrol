@@ -21,10 +21,10 @@
 #include "board.h"
 #include "stall_response.h"
 #include "current_capture.h"
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
 #include "nema23.h"
 #endif
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
 #include "stall_estimator.h"
 static bool current_stream_enabled=false;
 #endif
@@ -33,6 +33,10 @@ static bool current_stream_enabled=false;
 #include "vendor/cJSON.h"
 
 #define SENSOR_ADDRESS 0x48
+#ifdef VM_INA226_ADDRESS
+static uint16_t vm_bus_code;
+static bool vm_sample_valid;
+#endif
 #define SENSOR_CONFIG 0x60c0
 #define SENSOR_MASK 0x7fd0
 #define HEARTBEAT_US 1500000u
@@ -49,7 +53,7 @@ static const char *resolutions[] = {"full", "half", "quarter", "eighth", "sixtee
 static const char *modes[] = {"stopped", "prepared", "steps", "continuous", "braking", "test"};
 static char device_id[17], session[33], stop_reason[96] = "Boot: motor disabled";
 static uint64_t boot_us, heartbeat_us, last_sample, last_emit, test_until, restart_at;
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
 static uint64_t power_at;
 #endif
 #ifdef MOTOR_BOARD_PD_SENSE
@@ -66,6 +70,9 @@ static double temperature;
 static int pd_voltage = 15, led_selection = -1;
 static double motor_voltage, data_voltage;
 static bool supply_sampled;
+#ifdef MOTOR_BOARD_A4988_V2
+static double winding_current[2];
+#endif
 #else
 static int pd_voltage = 5, led_selection = -1;
 #endif
@@ -117,7 +124,7 @@ static void respond_to_stall(uint64_t now, motor_status_t s, bool detected, bool
                           home.active ? 0 : settings.stall_stop_ms);
     if (stall_response.timed_out) stop("Stall auto-stop timeout");
 }
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
 static bool current_stall_warning(stall_result_t estimate, uint64_t now) {
     return estimate.valid && now >= estimate.window_end_us &&
            now - estimate.window_end_us < 250000 && estimate.score >= 100-settings.stall_sensitivity;
@@ -129,7 +136,7 @@ static bool power_ready(void) {
            motor_voltage >= VM_MIN_V && motor_voltage <= VM_MAX_V;
 #elif defined(MOTOR_BOARD_DRV8847)
     return true; /* This PCB has no software motor-power selector or readback. */
-#elif defined(MOTOR_BOARD_DRV8452)
+#elif defined(MOTOR_BOARD_NEMA23)
     return nema23_ready();
 #else
     return pd_voltage >= 9 && time_us_64() >= power_at
@@ -155,52 +162,44 @@ static bool pd_alarm_active(void) {
 static bool driver_fault(void) {
 #ifdef MOTOR_BOARD_A4988
     return false; /* A4988 exposes no nFAULT pin. */
-#elif defined(MOTOR_BOARD_DRV8452)
+#elif defined(MOTOR_BOARD_NEMA23)
     return nema23_driver_fault();
 #else
     return !gpio_get(23);
 #endif
 }
-static bool read_reg(uint8_t reg, uint16_t *value) {
+static bool read_reg(uint8_t address, uint8_t reg, uint16_t *value) {
     uint8_t bytes[2];
-    if (i2c_write_timeout_us(i2c1, SENSOR_ADDRESS, &reg, 1, true, 2000) != 1 ||
-        i2c_read_timeout_us(i2c1, SENSOR_ADDRESS, bytes, 2, false, 2000) != 2)
+    if (i2c_write_timeout_us(TEMP_BUS, address, &reg, 1, true, 2000) != 1 ||
+        i2c_read_timeout_us(TEMP_BUS, address, bytes, 2, false, 2000) != 2)
         return false;
     *value = (bytes[0] << 8) | bytes[1];
     return true;
 }
 static bool write_reg(uint8_t reg, uint16_t value) {
     uint8_t bytes[] = {reg, value >> 8, value};
-    return i2c_write_timeout_us(i2c1, SENSOR_ADDRESS, bytes, 3, false, 2000) == 3;
+    return i2c_write_timeout_us(TEMP_BUS, SENSOR_ADDRESS, bytes, 3, false, 2000) == 3;
 }
 static bool sensor_verify(void) {
     uint16_t config, low, high;
-    return read_reg(1, &config) && (config & SENSOR_MASK) == (SENSOR_CONFIG & SENSOR_MASK) &&
-           read_reg(2, &low) && low == (SENSOR_LOW_C * 256) && read_reg(3, &high) &&
-           high == (SHUTDOWN_C * 256);
+    return read_reg(SENSOR_ADDRESS, 1, &config) && (config & SENSOR_MASK) == (SENSOR_CONFIG & SENSOR_MASK) &&
+           read_reg(SENSOR_ADDRESS, 2, &low) && low == (SENSOR_LOW_C * 256) &&
+           read_reg(SENSOR_ADDRESS, 3, &high) && high == (SHUTDOWN_C * 256);
 }
 #ifdef MOTOR_BOARD_PD_SENSE
-static bool pd_read_reg(uint8_t reg, uint16_t *value) {
-    uint8_t bytes[2];
-    if (i2c_write_timeout_us(i2c1, 0x40, &reg, 1, true, 2000) != 1 ||
-        i2c_read_timeout_us(i2c1, 0x40, bytes, 2, false, 2000) != 2)
-        return false;
-    *value = ((uint16_t)bytes[0] << 8) | bytes[1];
-    return true;
-}
 static void sample_pd(void) {
     /* 16 averages, 1.1 ms conversions, continuous bus-voltage-only mode. */
     const uint16_t config = 0x4526;
     uint16_t actual, raw;
     uint8_t bytes[] = {0, config >> 8, config & 0xff};
-    pd_sensor_valid = pd_read_reg(0, &actual);
+    pd_sensor_valid = read_reg(0x40, 0, &actual);
     if (pd_sensor_valid && actual != config) {
         /* Wait for a new conversion after initialization or a sensor reset. */
         (void)i2c_write_timeout_us(i2c1, 0x40, bytes, 3, false, 2000);
         pd_sensor_valid = false;
     }
     if (pd_sensor_valid)
-        pd_sensor_valid = pd_read_reg(2, &raw) && raw <= 28800;
+        pd_sensor_valid = read_reg(0x40, 2, &raw) && raw <= 28800;
     if (pd_sensor_valid) pd_measured = raw * 0.00125;
     bool good = pd_sensor_valid && gpio_get(PD_GOOD_PIN) && pd_voltage >= 9 &&
                 time_us_64() >= power_at && fabs(pd_measured - pd_voltage) <= pd_voltage * 0.05;
@@ -213,7 +212,14 @@ static void sample(void) {
     sample_pd();
 #endif
 #ifdef MOTOR_BOARD_A4988
-    /* The ADC is dedicated to rail sensing; this PCB has no current amplifiers. */
+#ifdef MOTOR_BOARD_A4988_V2
+    for (unsigned channel = 0; channel < 2; ++channel) {
+        adc_select_input(channel);
+        (void)adc_read();
+        /* INA240A1: 20 V/V, 50 milliohm shunt, reference at half supply. */
+        winding_current[channel] = (adc_read() / 4095.0 - 0.5) * 3.3 / (20.0 * 0.05);
+    }
+#endif
     adc_select_input(2);
     (void)adc_read();
     motor_voltage = adc_read() * (3.3 * 11.0 / 4095.0);
@@ -223,7 +229,7 @@ static void sample(void) {
     supply_sampled = true;
 #endif
     uint16_t raw;
-    temperature_valid = sensor_initialized && sensor_verify() && read_reg(0, &raw) && !(raw & 15);
+    temperature_valid = sensor_initialized && sensor_verify() && read_reg(SENSOR_ADDRESS, 0, &raw) && !(raw & 15);
     if (temperature_valid) {
         temperature = (int16_t)raw / 256.0;
         temperature_valid = temperature >= -40 && temperature <= 125;
@@ -232,6 +238,13 @@ static void sample(void) {
         alarm = true;
     else if (temperature < settings.threshold - 2)
         alarm = false;
+#ifdef VM_INA226_ADDRESS
+    /* INA226 powers up converting continuously. Bits 15:4 of FFh identify the
+       device; register 02h is unsigned with bit 15 fixed at zero. */
+    uint16_t die_id;
+    vm_sample_valid = read_reg(VM_INA226_ADDRESS, 0xff, &die_id) && (die_id >> 4) == 0x226 &&
+                      read_reg(VM_INA226_ADDRESS, 0x02, &vm_bus_code) && !(vm_bus_code & 0x8000);
+#endif
     last_sample = time_us_64();
 }
 static void buzzer(int hz) {
@@ -354,7 +367,11 @@ static bool emit(cJSON *o) {
     return ok;
 }
 static void currents(cJSON *o) {
-#if defined(MOTOR_BOARD_DRV8847) || defined(MOTOR_BOARD_A4988)
+#ifdef MOTOR_BOARD_A4988_V2
+    cJSON_AddItemToObject(o, "winding_current_a", cJSON_CreateDoubleArray(winding_current, 2));
+    add_number(o, "current_a", hypot(winding_current[0], winding_current[1]));
+    add_bool(o, "current_available", supply_sampled);
+#elif defined(MOTOR_BOARD_DRV8847) || defined(MOTOR_BOARD_A4988)
     null(o, "winding_current_a");
     null(o, "current_a");
     add_bool(o, "current_available", false);
@@ -382,7 +399,7 @@ static void stream_current(void) {
 #if !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
     static current_frame_t frame;
     current_capture_read(&frame, tud_cdc_connected());
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     const unsigned group=1;
 #else
     const unsigned group=10;
@@ -430,13 +447,13 @@ static cJSON *capabilities(void) {
     add_bool(c, "soft_limits_supported", true);
     add_bool(c, "stall_homing_supported", true);
     add_bool(c, "stall_response_supported", true);
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     add_bool(c, "stall_sensitivity_supported", false);
 #else
     add_bool(c, "stall_sensitivity_supported", true);
 #endif
 #endif
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     add_bool(c, "torque_count_supported", true);
 #else
     add_bool(c, "torque_count_supported", false);
@@ -454,9 +471,9 @@ static cJSON *capabilities(void) {
     cJSON_AddItemToObject(c, "resolutions", r);
 #ifndef MOTOR_BOARD_DRV8847
     cJSON_AddItemToObject(c, "led_colors", cJSON_CreateStringArray(colors, 8));
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     int volts[] = {5, 9, 12, 15, 20, 28};
-    add_bool(c, "power_arm_required", true);
+    add_bool(c, "power_arm_required", false);
     add_bool(c, "fault_stop_mode_supported", true);
     add_bool(c, "stall_detection_supported", true);
     add_bool(c, "pd_power_good_override_supported", true);
@@ -465,14 +482,17 @@ static cJSON *capabilities(void) {
     add_bool(c, "winding_current_limit_override_supported", true);
     add_bool(c, "pd_negotiation_verification_required", false);
     add_bool(c, "current_limit_supported", true);
+#ifdef VM_INA226_ADDRESS
+    add_bool(c, "protected_rail_voltage_supported", true);
+#endif
     add_number(c, "current_limit_min_a", 0.1);
     add_number(c, "current_limit_max_a", NEMA23_FULL_SCALE_A);
     add_number(c, "pd_settle_ms", 0);
     add_number(c, "current_foldback_c", 60);
     add_string(
         c, "power_note",
-        "Request voltage, then arm motor power below 55 C. PD status is informational. "
-        "Voltage requests and rearming have no fixed discharge or settling delay. The raw PD input defaults to 28 V; it is isolated at boot. "
+        "Select a motor voltage to prepare the rail automatically below 55 C. Select 5 V to switch it off. "
+        "The raw PD input defaults to 28 V and is isolated at boot. "
         "PD power-good is ignored by default; PD communication and driver/eFuse checks remain "
         "active.");
 #elif !defined(MOTOR_BOARD_A4988)
@@ -514,6 +534,7 @@ static cJSON *capabilities(void) {
     add_bool(c, "acceleration_supported", true);
     add_bool(c, "deceleration_supported", true);
     add_bool(c, "jog_update_supported", true);
+    add_bool(c, "hold_position_supported", true);
     add_bool(c, "deferred_start_supported", true);
     add_number(c, "fixed_ramp_ms", 400);
     add_number(c, "min_acceleration_sps2", 10);
@@ -539,7 +560,11 @@ static cJSON *capabilities(void) {
     add_bool(c, "current_stream_supported", false);
     add_bool(c, "pulse_test_supported", true);
     add_string(c, "step_note", "Fixed 1/16 hardware microsteps; selected increments group PIO pulses. Positions are commanded, not measured.");
+#ifdef MOTOR_BOARD_A4988_V2
+    add_string(c, "current_note", "Two sequential INA240 winding-current snapshots, nominal scaling.");
+#else
     add_string(c, "current_note", "No winding-current measurement on this PCB. ADC inputs measure supply voltages.");
+#endif
 #else
     add_number(c, "current_sample_hz", CURRENT_SAMPLE_HZ);
     add_bool(c, "current_stream_supported", true);
@@ -564,6 +589,7 @@ static void status(bool compact) {
     else
         null(o, "temperature_c");
     add_bool(o, "motor_enabled", s.enabled);
+    add_bool(o, "motor_holding", s.mode == STOPPED && s.enabled);
     add_number(o, "stall_sensitivity", settings.stall_sensitivity);
     add_number(o, "stall_score_threshold", 100-settings.stall_sensitivity);
     add_bool(o, "homing_active", home.active);
@@ -593,7 +619,7 @@ static void status(bool compact) {
     add_bool(o, "thermal_alert",
 #ifdef MOTOR_BOARD_DRV8847
              !gpio_get(ALERT_PIN)
-#elif defined(MOTOR_BOARD_DRV8452)
+#elif defined(MOTOR_BOARD_NEMA23)
              temperature_valid && temperature >= SHUTDOWN_C
 #else
              false
@@ -655,7 +681,7 @@ static void status(bool compact) {
     null(o, "pd_voltage_measured");
 #endif
     add_bool(o, "motor_power_ready", power_ready());
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     nema23_status_t board = nema23_status();
     add_string(o, "power_state", nema23_phase_name());
     add_number(o, "power_rearm_remaining_ms", nema23_rearm_remaining_ms());
@@ -664,6 +690,12 @@ static void status(bool compact) {
     add_bool(o, "pd_power_good", !gpio_get(1));
     add_bool(o, "pd_power_good_override", board.ignore_pd_power_good);
     add_bool(o, "protected_rail_interlock", gpio_get(24));
+#ifdef VM_INA226_ADDRESS
+    if (vm_sample_valid)
+        add_number(o, "protected_rail_voltage_v", vm_bus_code * 0.00125 * VM_DIVIDER_RATIO);
+    else
+        null(o, "protected_rail_voltage_v");
+#endif
     add_bool(o, "power_fault_asserted", !gpio_get(2));
     add_bool(o, "fuse_power_fault_override", board.ignore_fuse_power_fault);
     add_bool(o, "overcurrent_shutdown_override", board.ignore_overcurrent_shutdown);
@@ -691,7 +723,7 @@ static void status(bool compact) {
     add_bool(o, "current_foldback_active", board.folded_back);
     add_bool(o, "driver_spi_verified", board.spi_valid && gpio_get(WAKE_PIN));
 #endif
-#ifndef MOTOR_BOARD_DRV8452
+#ifndef MOTOR_BOARD_NEMA23
 #if !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
     stall_result_t estimate=stall_estimator_result();
     estimate.valid=estimate.valid&&s.enabled&&(s.mode==FINITE||s.mode==CONTINUOUS);
@@ -839,6 +871,9 @@ static const char *motion_command(cJSON *c, bool jog) {
     if (finite && (!number(c, "steps", &count) || count < 1 || count > MAX_MOVE_STEPS ||
                    floor(count) != count))
         return "Steps must be an integer from 1-100000";
+    cJSON *hold_item = cJSON_GetObjectItemCaseSensitive(c, "hold_position");
+    if (hold_item && (!cJSON_IsBool(hold_item) || !finite))
+        return "hold_position must be a boolean on a finite move";
     cJSON *defer_item = cJSON_GetObjectItemCaseSensitive(c, "defer");
     bool defer = cJSON_IsTrue(defer_item);
     if ((defer_item && !cJSON_IsBool(defer_item)) || (defer && (!finite || jog)))
@@ -866,8 +901,8 @@ static const char *motion_command(cJSON *c, bool jog) {
     if (!gpio_get(ALERT_PIN))
         return "TMP102 hardware thermal alert";
 #endif
-#ifdef MOTOR_BOARD_DRV8452
-    if (s.mode == STOPPED) {
+#ifdef MOTOR_BOARD_NEMA23
+    if (s.mode == STOPPED && !s.enabled) {
         const char *driver_error = nema23_prepare_motion();
         if (driver_error)
             return driver_error;
@@ -876,7 +911,7 @@ static const char *motion_command(cJSON *c, bool jog) {
     bool ok = (jog && s.mode != STOPPED)
                   ? motor_retarget(factor, (int)direction, speed, acceleration, fixed)
                   : motor_start(factor, (int)direction, speed, acceleration, (uint32_t)count, fixed,
-                                defer, jog);
+                                defer, jog, cJSON_IsTrue(hold_item));
     if (!ok)
         return "Motion request rejected";
     song_length = 0;
@@ -889,18 +924,19 @@ static bool homing_move(int direction, uint32_t full_steps, unsigned phase) {
     home.phase=phase; home.candidate_at=0; home.clear_seen=false;
     home.deadline=time_us_64()+(uint64_t)((full_steps/home.speed+3)*1000000);
     if(home.deadline>time_us_64()+123000000) home.deadline=time_us_64()+123000000;
-    return motor_start(1,direction,home.speed,home.speed/.4,full_steps,true,false,false);
+    return motor_start(1,direction,home.speed,home.speed/.4,full_steps,true,false,false,false);
 }
 static void homing_fail(const char *message) { stop(message); home.message=message; }
 static const char *homing_start(cJSON *c) {
     double speed,travel,backoff;
-    if(home.active || motor_status().mode!=STOPPED) return "Stop motor before homing";
+    motor_status_t s = motor_status();
+    if(home.active || s.mode!=STOPPED || s.enabled) return "Stop motor before homing";
     if(!number(c,"speed_full_sps",&speed) || !number(c,"max_travel_full_steps",&travel) ||
        !number(c,"backoff_full_steps",&backoff) || speed<25 || speed>100 ||
        travel<100 || travel>MAX_MOVE_STEPS || floor(travel)!=travel ||
        backoff<20 || backoff>1000 || floor(backoff)!=backoff || travel<=4*backoff ||
        travel/speed>120) return "Use 25-100 full steps/sec, 20+ backoff steps, and a search within 120 seconds";
-#ifndef MOTOR_BOARD_DRV8452
+#ifndef MOTOR_BOARD_NEMA23
     if(pd_voltage!=9 ||
        (speed!=25 && speed!=60 && speed!=100)) return "Shared NEMA17 homing uses 9 V and 25, 60 or 100 full steps/sec";
 #endif
@@ -908,7 +944,7 @@ static const char *homing_start(cJSON *c) {
     sample();
     if(!recent_heartbeat() || !power_ready() || !temperature_valid || temperature>=START_BELOW_C || driver_fault())
         return "Homing requires live connection, motor power and healthy temperature/driver";
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     const char *err=nema23_prepare_motion(); if(err) return err;
 #endif
     if(!motor_set_travel_limits(false,0,0)) return "Could not suspend bounds for homing";
@@ -1078,13 +1114,16 @@ static void command(const char *line) {
         else
             previous_mode = FINITE;
     } else if (matches(cmd, "decelerate")) {
-        if (s.mode == CONTINUOUS) {
-            motor_decelerate();
+        cJSON *hold_item = cJSON_GetObjectItemCaseSensitive(c, "hold_position");
+        if (hold_item && !cJSON_IsBool(hold_item))
+            error = "hold_position must be a boolean";
+        else if (s.mode == CONTINUOUS) {
+            motor_decelerate(cJSON_IsTrue(hold_item));
             previous_mode = BRAKING;
         } else if (s.mode != STOPPED && s.mode != BRAKING)
             error = "Deceleration requires continuous motion";
     } else if(matches(cmd,"begin_stall_trace") || matches(cmd,"get_stall_trace")) {
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
         if(s.mode!=STOPPED)error="Stop motor before accessing stall trace";
         else if(matches(cmd,"begin_stall_trace")) {
             if(!stall_estimator_trace_begin())error="Stop motor before accessing stall trace";
@@ -1116,7 +1155,7 @@ static void command(const char *line) {
         error="Board does not support this command";
 #endif
     } else if(matches(cmd,"set_current_stream_enabled")) {
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
         cJSON *enabled=cJSON_GetObjectItemCaseSensitive(c,"enabled");
         if(!cJSON_IsBool(enabled))error="enabled must be a boolean";
         else current_stream_enabled=cJSON_IsTrue(enabled);
@@ -1124,8 +1163,8 @@ static void command(const char *line) {
         error="Board does not support this command";
 #endif
     } else if (matches(cmd, "arm_power") || matches(cmd, "set_current_limit")) {
-#ifdef MOTOR_BOARD_DRV8452
-        if (s.mode != STOPPED || restart_at)
+#ifdef MOTOR_BOARD_NEMA23
+        if (s.mode != STOPPED || s.enabled || restart_at)
             error = "Stop motor first";
         else if (matches(cmd, "arm_power")) {
             sample();
@@ -1145,9 +1184,9 @@ static void command(const char *line) {
                matches(cmd, "set_overcurrent_shutdown_override") ||
                matches(cmd, "set_winding_current_limit_override") ||
                matches(cmd, "set_stop_on_detected_fault")) {
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
         cJSON *enabled = cJSON_GetObjectItemCaseSensitive(c, "enabled");
-        if (s.mode != STOPPED || restart_at)
+        if (s.mode != STOPPED || s.enabled || restart_at)
             error = "Stop motor first";
         else if (!cJSON_IsBool(enabled))
             error = "enabled must be a boolean";
@@ -1165,16 +1204,16 @@ static void command(const char *line) {
         error = "Board does not support this command";
 #endif
     } else if (matches(cmd, "disarm_power")) {
-#ifdef MOTOR_BOARD_DRV8452
-        stop("Motor power disarmed");
+#ifdef MOTOR_BOARD_NEMA23
+        stop("Motor power off");
         nema23_disarm();
 #else
         error = "Board does not support this command";
 #endif
     } else if (matches(cmd, "set_stall_threshold")) {
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
         double threshold;
-        if (s.mode != STOPPED || restart_at) error = "Stop motor first";
+        if (s.mode != STOPPED || s.enabled || restart_at) error = "Stop motor first";
         else if (!number(c, "threshold", &threshold) || threshold < 1 || threshold > 4095 || floor(threshold) != threshold)
             error = "Stall threshold must be an integer from 1-4095";
         else error = nema23_set_stall_threshold((unsigned)threshold);
@@ -1184,9 +1223,9 @@ static void command(const char *line) {
     } else if (matches(cmd, "set_pd_voltage")) {
 #if defined(MOTOR_BOARD_DRV8847) || defined(MOTOR_BOARD_A4988)
         error = "Board does not support software voltage selection";
-#elif defined(MOTOR_BOARD_DRV8452)
+#elif defined(MOTOR_BOARD_NEMA23)
         double voltage;
-        if (s.mode != STOPPED || restart_at)
+        if (s.mode != STOPPED || s.enabled || restart_at)
             error = "Stop motor before changing voltage";
         else if (!number(c, "voltage", &voltage) || floor(voltage) != voltage || voltage < 5 ||
                  voltage > 28)
@@ -1198,7 +1237,7 @@ static void command(const char *line) {
         }
 #else
         double voltage;
-        if (s.mode != STOPPED || restart_at)
+        if (s.mode != STOPPED || s.enabled || restart_at)
             error = "Stop motor before changing voltage";
         else if (!number(c, "voltage", &voltage) ||
                  (voltage != 5 && voltage != 9 && voltage != 12 && voltage != 15 && voltage != 20))
@@ -1247,12 +1286,12 @@ static void command(const char *line) {
 #endif
     } else if (matches(cmd, "set_stall_sensitivity")) {
         double sensitivity;
-        if(s.mode!=STOPPED || home.active) error="Stop motor before saving sensitivity";
+        if(s.mode!=STOPPED || s.enabled || home.active) error="Stop motor before saving sensitivity";
         else if(!number(c,"sensitivity",&sensitivity) || sensitivity<0 || sensitivity>100 || floor(sensitivity)!=sensitivity)
             error="Sensitivity must be an integer from 0 to 100";
         else {
             settings_t next=settings; next.stall_sensitivity=(uint32_t)sensitivity;
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
             error="Use the NEMA23 stall torque threshold control";
 #endif
             if(!error && !settings_save(&next)) error="Settings flash write failed";
@@ -1263,7 +1302,7 @@ static void command(const char *line) {
 #else
         double delay;
         cJSON *beep = cJSON_GetObjectItemCaseSensitive(c, "beeping_on");
-        if (s.mode != STOPPED || restart_at)
+        if (s.mode != STOPPED || s.enabled || restart_at)
             error = "Stop motor before saving settings";
         else if (!cJSON_IsBool(beep) || !number(c, "stop_ms", &delay) ||
                  delay < 0 || delay > 60000 || floor(delay) != delay)
@@ -1280,7 +1319,7 @@ static void command(const char *line) {
         }
 #endif
     } else if (matches(cmd, "set_threshold") || matches(cmd, "set_device_name")) {
-        if (s.mode != STOPPED || restart_at)
+        if (s.mode != STOPPED || s.enabled || restart_at)
             error = "Stop motor before saving settings";
         else {
             settings_t next = settings;
@@ -1310,7 +1349,7 @@ static void command(const char *line) {
         }
     } else if (matches(cmd, "play_song")) {
         sample();
-        if (s.mode != STOPPED || restart_at || alarm)
+        if (s.mode != STOPPED || s.enabled || restart_at || alarm)
             error = "Stop motor; alarms take priority over songs";
         else
             error = load_song(string(c, "hex"));
@@ -1351,7 +1390,7 @@ static void command(const char *line) {
         error = "DRV8847 has no STEP pin; pulse test is unavailable";
 #else
         double pulses, hz;
-        if (s.mode != STOPPED || restart_at)
+        if (s.mode != STOPPED || s.enabled || restart_at)
             error = "Stop motor before pulse test";
         else if (!number(c, "pulses", &pulses) || pulses < 1 || pulses > MAX_MOVE_STEPS ||
                  floor(pulses) != pulses || !number(c, "pulse_hz", &hz))
@@ -1373,24 +1412,35 @@ static void command(const char *line) {
     cJSON_Delete(c);
 }
 static void protect(uint64_t now, motor_status_t s) {
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     nema23_observe_motion(s.enabled && (s.mode == CONTINUOUS || s.mode == FINITE) &&
                           fabs(s.profile_speed - s.speed) <= s.speed * 0.1,
                           s.executed_pulses);
+    if (!tud_cdc_connected() && nema23_status().phase != POWER_OFF &&
+        nema23_status().phase != POWER_LATCHED) {
+        nema23_disarm();
+        stop("USB disconnected");
+        return;
+    }
     nema23_poll(now, temperature_valid, temperature);
     if (nema23_status().phase == POWER_LATCHED) {
         stop(nema23_status().fault);
         return;
     }
-    if (!tud_cdc_connected() && nema23_status().phase != POWER_OFF) {
-        nema23_disarm();
-        stop("USB disconnected");
-        return;
-    }
-    if (s.mode != STOPPED && heartbeat_seen && now - heartbeat_us > HEARTBEAT_US)
+    if ((s.mode != STOPPED || s.enabled) && heartbeat_seen && now - heartbeat_us > HEARTBEAT_US)
         nema23_disarm();
 #endif
-    if (s.mode != STOPPED) {
+    if (s.mode != STOPPED || s.enabled) {
+        if (s.mode == STOPPED && !power_ready()) {
+            stop("Motor supply unavailable while holding");
+            return;
+        }
+#ifdef MOTOR_BOARD_NEMA23
+        if (s.mode == STOPPED && !gpio_get(24)) {
+            stop("Hardware power/temperature interlock active");
+            return;
+        }
+#endif
 #if defined(MOTOR_BOARD_A4988) || defined(MOTOR_BOARD_PD_SENSE)
         if (s.enabled && !power_ready()) {
 #ifdef MOTOR_BOARD_PD_SENSE
@@ -1429,7 +1479,7 @@ static void safe_gpio(void) {
 #elif defined(MOTOR_BOARD_DRV8847)
     const int pins[] = {22, 18, 19, 20, 21, 25, 16};
     const int inputs[] = {23, 24};
-#elif defined(MOTOR_BOARD_DRV8452)
+#elif defined(MOTOR_BOARD_NEMA23)
     const int pins[] = {0, 6, 8, 10, 11, 25, 3, 17, 18, 19, 20, 21, 22};
     const int inputs[] = {1, 2, 7, 23, 24};
 #else
@@ -1443,7 +1493,7 @@ static void safe_gpio(void) {
                  pins[i] == ARM_PIN
 #elif defined(MOTOR_BOARD_DRV8847)
                  0
-#elif defined(MOTOR_BOARD_DRV8452)
+#elif defined(MOTOR_BOARD_NEMA23)
                  pins[i] == 17
 #else
                  pins[i] == 21
@@ -1470,7 +1520,7 @@ int main(void) {
         if (device_id[i] >= 'A' && device_id[i] <= 'F')
             device_id[i] += 'a' - 'A';
     snprintf(session, sizeof(session), "%s-%08lx", device_id, (unsigned long)get_rand_32());
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
     nema23_init();
 #endif
     motor_init();
@@ -1479,23 +1529,27 @@ int main(void) {
 #if !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
     current_capture_init();
 #endif
-    i2c_init(i2c1, 100000);
-    gpio_set_function(26, GPIO_FUNC_I2C);
-    gpio_set_function(27, GPIO_FUNC_I2C);
-    gpio_pull_up(26);
-    gpio_pull_up(27);
+    i2c_init(TEMP_BUS, 100000);
+    gpio_set_function(TEMP_SDA, GPIO_FUNC_I2C);
+    gpio_set_function(TEMP_SCL, GPIO_FUNC_I2C);
+    gpio_pull_up(TEMP_SDA);
+    gpio_pull_up(TEMP_SCL);
     sensor_initialized = write_reg(1, SENSOR_CONFIG) && write_reg(2, SENSOR_LOW_C * 256) &&
                          write_reg(3, SHUTDOWN_C * 256) && sensor_verify();
     sleep_ms(300);
 #ifdef MOTOR_BOARD_A4988
     adc_init();
+#ifdef MOTOR_BOARD_A4988_V2
+    adc_gpio_init(CURRENT_A_PIN);
+    adc_gpio_init(CURRENT_B_PIN);
+#endif
     adc_gpio_init(VM_SENSE_PIN);
     adc_gpio_init(DATA_PRESENT_PIN);
 #endif
     sample();
     gpio_set_function(BUZZER_PIN, GPIO_FUNC_PWM);
     tusb_init();
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
     stall_estimator_init();
 #endif
     watchdog_enable(2000, true);
@@ -1520,7 +1574,7 @@ int main(void) {
             sample();
         motor_status_t s = motor_status();
         protect(now, s);
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
         stall_context_t context={.moving=s.enabled&&(s.mode==FINITE||s.mode==CONTINUOUS),.healthy=temperature_valid&&power_ready()&&gpio_get(23),.voltage=pd_voltage,.direction=s.direction,.factor=s.factor,.speed=s.speed,.profile_speed=s.profile_speed,.temperature=temperature};
         stall_estimator_context(context,now);
         uint64_t analysis_started=time_us_64();
@@ -1531,7 +1585,7 @@ int main(void) {
         /* Only a current, definite detection counts toward a continuous stall. */
         bool detected = false, stall_like = false;
         uint64_t response_now = time_us_64();
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
         nema23_status_t stall_board = nema23_status();
         detected = stall_board.stall_valid && stall_board.stall_suspected;
         stall_like = detected;
@@ -1544,7 +1598,7 @@ int main(void) {
         s = motor_status();
         respond_to_stall(response_now, s, detected, stall_like);
 #if !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
-#ifdef MOTOR_BOARD_DRV8452
+#ifdef MOTOR_BOARD_NEMA23
         homing_tick(response_now,stall_like,nema23_status().stall_valid,100);
 #else
         homing_tick(response_now,stall_like,stall_estimate.valid,stall_estimate.window_ms);
@@ -1595,7 +1649,7 @@ int main(void) {
         }
         previous_mode = s.mode;
         indicators(now, s);
-        #if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
+        #if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
         const uint64_t telemetry_interval=(s.mode==FINITE || s.mode==CONTINUOUS)?100000:250000;
 #else
         const uint64_t telemetry_interval=250000;
@@ -1605,7 +1659,7 @@ int main(void) {
             last_emit = now;
         }
         if (now - last_current_emit >= 20000) {
-#if !defined(MOTOR_BOARD_DRV8452) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
+#if !defined(MOTOR_BOARD_NEMA23) && !defined(MOTOR_BOARD_DRV8847) && !defined(MOTOR_BOARD_A4988)
             if(current_stream_enabled)stream_current();
 #else
             stream_current();

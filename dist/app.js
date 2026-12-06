@@ -8,7 +8,9 @@ const caps=()=>({...defaults,...(last?.capabilities||{})});
 let nameDirty=false,renaming=false,restartNotice=null;
 let points=[],pending=new Map(),dirty=false,writeChain=Promise.resolve();
 const message=t=>{$('message').textContent=t;};
-function controls(){hardwareControls();const live=!!port&&lastSeen>0&&Date.now()-lastSeen<2500;$('beep').disabled=!live||renaming;const songReady=live&&caps().song_supported&&!last?.motor_enabled&&!last?.alarm_active&&!last?.restarting&&!renaming&&!songBusy;$('playSong').disabled=!songReady||!loadedSong;$('demoSong').disabled=!songReady;$('stopSong').disabled=!live||!caps().song_supported;$('deviceName').disabled=!live||!last?.usb_name_supported||!!last?.motor_enabled||renaming;$('rename').disabled=$('deviceName').disabled;$('threshold').disabled=!live;$('apply').disabled=!live||!!last?.motor_enabled||renaming;for(const id of ['mode','resolution','direction','steps','speed','start'])$(id).disabled=!live||last?.protocol!==3||!!last?.motor_enabled||renaming||!!last?.restarting||!!last?.homing_required||!!last?.homing_active;$('acceleration').disabled=!live||!caps().acceleration_supported||!!last?.motor_enabled||renaming||!!last?.restarting;$('stop').disabled=!port;$('connect').disabled=connecting||renaming||closing;$('connect').textContent=port?'Disconnect':'Connect board ↗';hardwareControls();}
+function controls(){hardwareControls();const live=!!port&&lastSeen>0&&Date.now()-lastSeen<2500;$('beep').disabled=!live||renaming;const songReady=live&&caps().song_supported&&!last?.motor_enabled&&!last?.alarm_active&&!last?.restarting&&!renaming&&!songBusy;$('playSong').disabled=!songReady||!loadedSong;$('demoSong').disabled=!songReady;$('stopSong').disabled=!live||!caps().song_supported;$('deviceName').disabled=!live||!last?.usb_name_supported||!!last?.motor_enabled||renaming;$('rename').disabled=$('deviceName').disabled;$('threshold').disabled=!live;$('apply').disabled=!live||!!last?.motor_enabled||renaming;for(const id of ['mode','resolution','direction','steps','speed','start'])$(id).disabled=!live||last?.protocol!==3||!!last?.motor_enabled||renaming||!!last?.restarting||!!last?.homing_required||!!last?.homing_active;$('acceleration').disabled=!live||!caps().acceleration_supported||!!last?.motor_enabled||renaming||!!last?.restarting;$('stop').disabled=!port;$('connect').disabled=connecting||renaming||closing||!('serial' in navigator)||!window.isSecureContext;$('connect').textContent=port?'Disconnect':'Connect board';hardwareControls();
+ window.kitSetup?.update(port, live, last);
+}
 function send(cmd,fields={}){
  if(!port||!port.writable)return Promise.reject(Error('Connect the board first.'));
  const id=nextId++;
@@ -23,7 +25,7 @@ function receive(line){
  let data;try{data=JSON.parse(line);}catch{return;}
  if(typeof FirmwareStatus!=='undefined')FirmwareStatus.receive('motor',data);
  if(typeof CurrentCharts!=='undefined')CurrentCharts.receive('motor',data);
- if(typeof BoardControls!=='undefined')BoardControls.receive('motor',data,(cmd,fields)=>send(cmd,fields));if(typeof StallControls!=='undefined')StallControls.receive('motor',data,(cmd,fields)=>send(cmd,fields));
+ if(!closing&&typeof BoardControls!=='undefined')BoardControls.receive('motor',data,(cmd,fields)=>send(cmd,fields));if(typeof StallControls!=='undefined')StallControls.receive('motor',data,(cmd,fields)=>send(cmd,fields));
  if(data.type==='current_samples')return;
  if(data.type==='ack'){const p=pending.get(data.id);if(p){clearTimeout(p.timer);pending.delete(data.id);data.ok?p.resolve(data):p.reject(Error(data.error||'Command rejected'));}return;}
  if(data.type!=='telemetry'||![1,2,3].includes(data.protocol))return;
@@ -56,12 +58,12 @@ function draw(){
  const lo=Math.min(20,Math.floor((Math.min(...values,25)-5)/10)*10),hi=Math.max(80,Math.ceil((Math.max(...values,threshold)+5)/10)*10);
  const y=v=>T+(hi-v)/(hi-lo)*ph,now=Date.now(),x=t=>L+(t-(now-300000))/300000*pw;
  g.font='12px system-ui';g.lineWidth=1;
- for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,yy=y(v);g.strokeStyle='#273445';g.beginPath();g.moveTo(L,yy);g.lineTo(w-R,yy);g.stroke();g.fillStyle='#91a3b8';g.textAlign='right';g.fillText(v.toFixed(0),L-9,yy+4);}
+ for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,yy=y(v);g.strokeStyle='#e2e8f0';g.beginPath();g.moveTo(L,yy);g.lineTo(w-R,yy);g.stroke();g.fillStyle='#475569';g.textAlign='right';g.fillText(v.toFixed(0),L-9,yy+4);}
  g.textAlign='center';for(let i=0;i<=5;i++){g.fillText(i===5?'now':`−${5-i}m`,L+i/5*pw,h-5);}
- if(last){g.strokeStyle='#ffbd70';g.setLineDash([5,5]);g.beginPath();g.moveTo(L,y(threshold));g.lineTo(w-R,y(threshold));g.stroke();g.setLineDash([]);}
- g.save();g.beginPath();g.rect(L,T,pw,ph);g.clip();g.strokeStyle='#75efd0';g.lineWidth=2;g.beginPath();let started=false,prev=0;
+ if(last){g.strokeStyle='#92400e';g.setLineDash([5,5]);g.beginPath();g.moveTo(L,y(threshold));g.lineTo(w-R,y(threshold));g.stroke();g.setLineDash([]);}
+ g.save();g.beginPath();g.rect(L,T,pw,ph);g.clip();g.strokeStyle='#0f766e';g.lineWidth=2;g.beginPath();let started=false,prev=0;
  for(const p of points){if(p.v===null){started=false;continue;}if(!started||p.t-prev>2500)g.moveTo(x(p.t),y(p.v));else g.lineTo(x(p.t),y(p.v));started=true;prev=p.t;}g.stroke();
- const recent=points.at(-1);if(recent?.v!=null){g.fillStyle='#75efd0';g.beginPath();g.arc(x(recent.t),y(recent.v),3,0,Math.PI*2);g.fill();}g.restore();
+ const recent=points.at(-1);if(recent?.v!=null){g.fillStyle='#0f766e';g.beginPath();g.arc(x(recent.t),y(recent.v),3,0,Math.PI*2);g.fill();}g.restore();
  $('empty').style.display=values.length?'none':'flex';
 }
 async function readLoop(){let buffer='';const decoder=new TextDecoder();try{while(port&&reader){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let i;while((i=buffer.indexOf('\n'))>=0){receive(buffer.slice(0,i).trim());buffer=buffer.slice(i+1);}if(buffer.length>8192)buffer='';}}catch(e){if(!closing)message(restartNotice||('USB connection lost: '+e.message));}finally{reader?.releaseLock();reader=null;}}
@@ -177,10 +179,16 @@ function updateHardware(){
   $('pdVoltage').value=last?.pd_voltage_requested||5;
   hardwareKey=key;
  }
- $('hardwareStatus').textContent=`LED: ${last?.led_color||'—'} · ${c.power_arm_required&&!last?.pd_request_sent?'No software voltage request sent':'Requested motor supply: '+(last?.pd_voltage_requested??'—')+' V'}${last?.motor_power_ready?' · settled':' · driver unavailable / settling'}${c.pd_power_good_supported?` · POWER_GOOD ${last.pd_power_good?'high':'low'} · Measured PD ${Number.isFinite(last.pd_voltage_measured)?last.pd_voltage_measured.toFixed(2)+' V':'unavailable'}${last.power_error?' · '+last.power_error:''}${last.pd_alarm_active?' · PD alarm sounding':''}`:''}`;
+ $('hardwareStatus').textContent=`LED: ${last?.led_color||'—'} · ${last?.pd_request_sent===false?'No software voltage request sent':'Requested motor supply: '+(last?.pd_voltage_requested??'—')+' V'}${last?.motor_power_ready?' · ready':' · '+BoardControls.powerText(last||{})}${c.pd_power_good_supported?` · POWER_GOOD ${last.pd_power_good?'high':'low'} · Measured PD ${Number.isFinite(last.pd_voltage_measured)?last.pd_voltage_measured.toFixed(2)+' V':'unavailable'}${last.pd_alarm_active?' · PD alarm sounding':''}`:''}`;
 }
 $('applyLed').addEventListener('click',async()=>{try{await send('set_led',{color:$('ledColor').value});await send('status');message('LED color applied. Alarms take priority.');}catch(e){message(e.message);}});
-$('applyPd').addEventListener('click',async()=>{try{await send('set_pd_voltage',{voltage:Number($('pdVoltage').value)});await send('status');message(caps().power_arm_required?'Voltage requested. Use Enable motor power to connect the rail.':'Motor voltage requested. Wait two seconds for settling.');}catch(e){message(e.message);}});
+$('applyPd').addEventListener('click',async()=>{
+ const voltage=Number($('pdVoltage').value);
+ try{
+  await BoardControls.requestVoltage('motor',voltage,send);
+  message(voltage===5?'5 V requested. Motor power off.':voltage+' V requested. Start when motor power is ready.');
+ }catch(e){message(e.message);}
+});
 
 // Reuse the same one-axis homing procedure on the full motor dashboard.
 if(typeof HomingControls!=='undefined'){

@@ -85,7 +85,7 @@ function mount(axes,jog,report){
  const canSetLimits=()=>!jog.key&&!jog.active&&!jog.returning&&!jog.stopsPending&&Object.values(axes).every(a=>!a.last?.motor_enabled);
  async function applyLimits(axis,enabled,min,max){
   const a=axes[axis];
-  if(!canSetLimits()){report('Stop both axes before setting limits.');return false;}
+  if(!canSetLimits()){report('Stop '+(Object.keys(axes).length===2?'both':'all')+' axes before setting limits.');return false;}
   try{
    await a.send('set_soft_limits',{enabled,min_full_steps:min,max_full_steps:max});
    await a.send('status');report(axis+': limits set to '+(enabled?min+' … '+max+' full steps.':'disabled.'));return true;
@@ -116,7 +116,7 @@ function mount(axes,jog,report){
   $('applyLimits'+axis).disabled=disabled;
   $('setMinHere'+axis).disabled=$('setMaxHere'+axis).disabled=disabled||!Number.isFinite(a.last?.position_full_steps);
   $('limitPosition'+axis).textContent=live&&Number.isFinite(a.last?.position_full_steps)?'Current position: '+a.last.position_full_steps+' full steps':'Current position unavailable';
-  $('limitStatus'+axis).textContent=!live?'Connect for live limits.':!supported?'Requires updated DRV8825 / DRV8452 firmware.':a.last.soft_limits_enabled?`Active: ${a.last.soft_limit_min_full_steps} to ${a.last.soft_limit_max_full_steps} full steps`:'Custom limits disabled.';
+  $('limitStatus'+axis).textContent=!live?'Connect for live limits.':!supported?'Requires firmware with travel-limit support.':a.last.soft_limits_enabled?`Active: ${a.last.soft_limit_min_full_steps} to ${a.last.soft_limit_max_full_steps} full steps`:'Custom limits disabled.';
  }},200);
 }
 const api={JoystickInput,mount};if(typeof module!=='undefined')module.exports=api;root.GantryControls=api;

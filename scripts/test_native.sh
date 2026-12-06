@@ -20,9 +20,11 @@ build/native-tests/test-settings
   firmware-c/current_stats.c tests/native/test_current.c -o build/native-tests/test-current
 build/native-tests/test-current
 
-"$compiler" -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -DCJSON_NESTING_LIMIT=8 -DMOTOR_BOARD_DRV8452=1 -DNEMA23_HOST_TEST=1 -fsanitize="$sanitize" \
-  -Ifirmware-c -Itests/native tests/native/test_nema23.c firmware-c/nema23.c firmware-c/profile.c firmware-c/vendor/cJSON.c -lm -o build/native-tests/test-nema23
-build/native-tests/test-nema23
+for driver in DRV8452 DRV8462; do
+  "$compiler" -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -DCJSON_NESTING_LIMIT=8 "-DMOTOR_BOARD_${driver}=1" -DNEMA23_HOST_TEST=1 -fsanitize="$sanitize" \
+    -Ifirmware-c -Itests/native tests/native/test_nema23.c firmware-c/nema23.c firmware-c/profile.c firmware-c/vendor/cJSON.c -lm -o "build/native-tests/test-nema23-$driver"
+  "build/native-tests/test-nema23-$driver"
+done
 
 "$compiler" -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -DCJSON_NESTING_LIMIT=8 -DMOTOR_BOARD_DRV8847=1 -fsanitize="$sanitize" \
   -Ifirmware-c -Itests/native tests/native/test_drv8847_protocol.c firmware-c/profile.c firmware-c/vendor/cJSON.c -lm -o build/native-tests/test-drv8847-protocol
@@ -45,6 +47,10 @@ build/native-tests/test-homing
   -Ifirmware-c -Itests/native tests/native/test_nema14_protocol.c firmware-c/profile.c firmware-c/vendor/cJSON.c -lm -o build/native-tests/test-nema14-protocol
 build/native-tests/test-nema14-protocol build/native-tests/nema14-telemetry.json
 
+"$compiler" -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -DCJSON_NESTING_LIMIT=8 -DMOTOR_BOARD_A4988=1 -DMOTOR_BOARD_A4988_V2=1 -fsanitize="$sanitize" \
+  -Ifirmware-c -Itests/native tests/native/test_nema14_protocol.c firmware-c/profile.c firmware-c/vendor/cJSON.c -lm -o build/native-tests/test-nema14-v2
+build/native-tests/test-nema14-v2
+
 # A 1.8-degree motor must report 200 full steps per revolution on the same PCB.
 "$compiler" -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -DCJSON_NESTING_LIMIT=8 -DMOTOR_BOARD_A4988=1 -DFULL_STEPS_PER_REVOLUTION=200 -fsanitize="$sanitize" \
   -Ifirmware-c -Itests/native tests/native/test_nema14_protocol.c firmware-c/profile.c firmware-c/vendor/cJSON.c -lm -o build/native-tests/test-nema14-200
@@ -60,3 +66,5 @@ build/native-tests/test-bldc-current-limits
   -Ifirmware-c -Itests/native tests/native/test_pd_sense.c firmware-c/profile.c \
   firmware-c/vendor/cJSON.c firmware-c/stall_estimator.c -lm -o build/native-tests/test-pd-sense
 build/native-tests/test-pd-sense
+"$compiler" -std=c11 -Wall -Wextra -Werror -fsanitize="$sanitize" tests/native/test_bldc_dial.c -o build/native-tests/test-bldc-dial
+build/native-tests/test-bldc-dial

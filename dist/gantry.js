@@ -1,16 +1,20 @@
 'use strict';
 const keys={ArrowLeft:['X',-1],ArrowRight:['X',1],ArrowDown:['Y',-1],ArrowUp:['Y',1]};
+const threeAxisKeys={...keys,'Shift+ArrowUp':['Z',1],'Shift+ArrowDown':['Z',-1]};
+const axisSpeed=(speed,axis)=>typeof speed==='number'?speed:speed?.[axis];
 class Jogger {
- constructor(axes,report,clock=()=>Date.now(),keyMap=keys){this.keys=keyMap;this.axes=axes;this.report=report;this.clock=clock;this.held=new Set();this.analog={};this.resetInput=()=>{};this.states=Object.fromEntries(Object.keys(axes).map(k=>[k,{sent:null,busy:false,braking:false}]));this.stopsPending=0;this.returning=false;this.generation=0;this.update=()=>{};}
+ constructor(axes,report,clock=()=>Date.now(),keyMap=keys){this.keys=keyMap;this.axes=axes;this.report=report;this.clock=clock;this.held=new Set();this.analog={};this.resetInput=()=>{};this.states=Object.fromEntries(Object.keys(axes).map(k=>[k,{sent:null,busy:false,braking:false}]));this.stopsPending=0;this.holdPosition=false;this.holdRequested=false;this.returning=false;this.generation=0;this.update=()=>{};}
  get key(){return this.held.values().next().value||(Object.values(this.analog).some(v=>v)?'joystick':null);}
  get active(){return Object.keys(this.states).find(k=>this.states[k].sent||this.states[k].braking)||null;}
+ get holding(){return Object.keys(this.axes).filter(axis=>this.axes[axis].last?.motor_holding);}
+ get canHold(){return Object.values(this.axes).every(a=>a.last?.capabilities?.hold_position_supported===true);}
  get phase(){return Object.values(this.states).some(s=>s.sent)?'running':this.active?'braking':'idle';}
  direction(axis){let direction=0;for(const key of this.held)if(this.keys[key][0]===axis)direction+=this.keys[key][1];return Math.sign([...this.held].some(key=>this.keys[key][0]===axis)?direction:this.analog[axis]||0);}
  magnitude(axis){return [...this.held].some(key=>this.keys[key][0]===axis)?1:Math.abs(this.analog[axis]||0);}
  setAnalog(x,y){
   if(this.returning||this.stopsPending||!this.ready())return false;
   const values={X:x,Y:y};
-  for(const [axis,a] of Object.entries(this.axes))if(values[axis]&&!a.last.motor_enabled&&a.last.temperature_c>=(a.last.capabilities?.start_below_c??60))return false;
+  for(const [axis,a] of Object.entries(this.axes))if(values[axis]&&(!a.last.motor_enabled||a.last.motor_holding)&&a.last.temperature_c>=(a.last.capabilities?.start_below_c??60))return false;
   this.analog=values;return true;
  }
  unavailableReason(){
@@ -18,7 +22,7 @@ class Jogger {
    if(!a.port||!a.last)return `${label}: connect the board first.`;
    if(this.clock()-a.seen>=1000)return `${label}: waiting for fresh telemetry.`;
    if(a.last.protocol!==3||!a.last.capabilities?.resolutions?.half||a.last.capabilities?.fixed_ramp_ms!==400)return `${label}: update the fixed 400 ms ramp firmware.`;
-   if(a.last.capabilities?.pd_voltages?.length&&!a.last.motor_power_ready)return `${label}: ${a.last.power_error||a.last.power_state||'request motor voltage and wait for settling.'}`;
+   if(a.last.capabilities?.pd_voltages?.length&&!a.last.motor_power_ready)return `${label}: ${typeof BoardControls!=='undefined'?BoardControls.powerText(a.last):(a.last.power_error||a.last.power_state||'request motor voltage and wait for settling.')}`;
    if(a.last.sensor_error)return `${label}: temperature sensor fault.`;
    if(a.last.driver_fault_asserted&&!(a.last.capabilities?.fault_stop_mode_supported&&a.last.stop_on_detected_fault===false))return `${label}: driver fault.`;
    if(a.last.thermal_alert||!Number.isFinite(a.last.temperature_c)||a.last.temperature_c>=(a.last.capabilities?.shutdown_c??75))return `${label}: temperature protection is active.`;
@@ -33,11 +37,11 @@ class Jogger {
   if(!this.keys[key]||this.held.has(key)||this.returning)return false;
   const reason=this.unavailableReason();if(reason){this.report(reason);return false;}
   const axis=this.keys[key][0],a=this.axes[axis];
-  if(!a.last.motor_enabled&&a.last.temperature_c>=(a.last.capabilities?.start_below_c??60)){this.report(axis+': waiting for the board to cool before starting.');return false;}
+  if((!a.last.motor_enabled||a.last.motor_holding)&&a.last.temperature_c>=(a.last.capabilities?.start_below_c??60)){this.report(axis+': waiting for the board to cool before starting.');return false;}
   this.held.add(key);this.update();return true;
  }
  async stop(reason=''){
-  this.held.clear();this.analog={};this.resetInput();this.returning=false;this.generation++;this.stopsPending++;
+  this.held.clear();this.analog={};this.holdRequested=false;this.resetInput();this.returning=false;this.generation++;this.stopsPending++;
   for(const state of Object.values(this.states)){state.sent=null;state.braking=false;}
   if(reason)this.report(reason);
   try{await Promise.all(Object.values(this.axes).map(a=>a.port?a.send('stop').then(()=>a.send('status')).catch(e=>this.report('Stop not acknowledged: '+e.message)):null));}
@@ -46,15 +50,17 @@ class Jogger {
  async release(key){this.held.delete(key);this.update();}
  async tick(speed,invert,resolution='half'){
   if(this.returning||this.stopsPending)return;
-  if(!this.key&&!this.active)return;
+  if(!this.key&&!this.active&&!(this.holdRequested&&this.holding.length))return;
   if(!this.ready()){await this.stop(this.unavailableReason());return;}
-  if(!Number.isFinite(speed)||speed<=0){await this.stop('Enter a positive speed.');return;}
+  if(!this.key&&!this.active)return;
+  const invalidAxis=Object.keys(this.axes).find(axis=>!Number.isFinite(axisSpeed(speed,axis))||axisSpeed(speed,axis)<=0);
+  if(invalidAxis){await this.stop(invalidAxis+': enter a positive speed.');return;}
   await Promise.all(Object.entries(this.axes).map(async([axis,a])=>{
    const state=this.states[axis];if(state.busy)return;
    const direction=this.direction(axis)*(invert[axis]?-1:1);
-   const fields={resolution,direction,speed_sps:speed*this.magnitude(axis),ramp_ms:400};
+   const fields={resolution,direction,speed_sps:axisSpeed(speed,axis)*this.magnitude(axis),ramp_ms:400};
    const desired=direction?JSON.stringify(fields):null;
-   if(desired===state.sent){if(!desired&&!a.last.motor_enabled)state.braking=false;return;}
+   if(desired===state.sent){if(!desired&&(!a.last.motor_enabled||a.last.motor_holding))state.braking=false;return;}
    state.busy=true;const generation=this.generation;
    try{
     if(direction){
@@ -64,7 +70,11 @@ class Jogger {
      if(this.direction(axis)*(invert[axis]?-1:1)!==direction)return;
      await a.send('jog',fields);if(generation===this.generation){state.sent=desired;state.braking=false;}
     }else{
-     await a.send('decelerate');await a.send('status');if(generation===this.generation){state.sent=null;state.braking=!!a.last.motor_enabled;}
+     const hold=this.holdPosition&&this.canHold;
+     if(hold)this.holdRequested=true;
+     await a.send('decelerate',hold?{hold_position:true}:undefined);
+     await a.send('status');
+     if(generation===this.generation){state.sent=null;state.braking=!!a.last.motor_enabled&&!a.last.motor_holding;}
     }
    }catch(e){if(generation===this.generation)await this.stop(e.message);}
    finally{state.busy=false;}
@@ -78,7 +88,7 @@ class PositionSlots {
   try{const data=JSON.parse(storage?.getItem(this.storageKey)||'null');if(Array.isArray(data)&&data.length===3)this.slots=data;}catch{}
  }
  hasCoordinates(){return this.jog.ready()&&Object.values(this.axes).every(a=>Number.isFinite(a.last.position_full_steps)&&typeof a.last.position_session==='string'&&a.last.position_session.length>0&&typeof a.last.device_id==='string');}
- idle(){return !this.busy&&!this.jog.key&&!this.jog.active&&!this.jog.stopsPending&&Object.values(this.axes).every(a=>!a.last?.motor_enabled);}
+ idle(){return !this.busy&&!this.jog.key&&!this.jog.active&&!this.jog.stopsPending&&Object.values(this.axes).every(a=>!a.last?.motor_enabled||a.last?.motor_holding);}
  valid(index){const slot=this.slots[index];return !!slot&&this.hasCoordinates()&&Object.entries(this.axes).every(([axis,a])=>slot[axis]?.device_id===a.last.device_id&&slot[axis]?.session===a.last.position_session&&Number.isFinite(slot[axis]?.position));}
  save(index){
   if(!Number.isInteger(index)||index<0||index>2)return false;
@@ -98,28 +108,32 @@ class PositionSlots {
     const c=a.last.capabilities,[resolution,factor]=Object.entries(c.resolutions).reduce((best,item)=>item[1]>best[1]?item:best,['half',2]),delta=(this.slots[index][axis].position-a.last.position_full_steps)*factor;
     if(a.last.soft_limits_enabled&&(this.slots[index][axis].position<a.last.soft_limit_min_full_steps||this.slots[index][axis].position>a.last.soft_limit_max_full_steps))throw Error(axis+': saved position is outside soft limits.');
     if(!Number.isSafeInteger(delta)||Math.abs(delta)>(c.max_steps??100000))throw Error('Saved position is outside the board’s supported step count.');
-    if(!Number.isFinite(speed)||speed<=0)throw Error('Choose a positive target speed.');
+    const targetSpeed=axisSpeed(speed,axis);
+    if(!Number.isFinite(targetSpeed)||targetSpeed<=0)throw Error(axis+': choose a positive target speed.');
     const selectedFactor=selectedResolution===null?null:c.resolutions[selectedResolution];
     if(selectedResolution!==null&&!(selectedFactor>0))throw Error('Selected step size is unavailable on this board.');
-    return {axis,a,delta,resolution,factor,selectedFactor};
+    return {axis,a,delta,resolution,factor,selectedFactor,targetSpeed};
    });
    const moving=plan.filter(({delta})=>delta!==0);
    if(moving.some(({a})=>a.last.temperature_c>=(a.last.capabilities.start_below_c??60)))throw Error('Wait for the boards to cool before starting GOTO.');
    if(moving.some(({a})=>!a.last.capabilities.deferred_start_supported))throw Error('Update the board firmware for GOTO.');
    const longest=Math.max(1,...moving.map(({delta})=>Math.abs(delta)));
-   if(selectedResolution===null){
+   if(selectedResolution===null&&typeof speed==='number'){
     for(const move of moving)move.speed=speed*Math.abs(move.delta)/longest;
    }else{
-    const duration=Math.max(...moving.map(move=>Math.abs(move.delta)/move.factor/(speed/move.selectedFactor)));
+    // Match planned durations without exceeding any axis target in selected step units.
+    const duration=Math.max(0,...moving.map(move=>Math.abs(move.delta)/move.factor/(move.targetSpeed/(move.selectedFactor??move.factor))));
     for(const move of moving)move.speed=Math.abs(move.delta)/duration;
    }
+   const hold=this.jog.holdPosition&&this.jog.canHold;
+   if(hold&&moving.length)this.jog.holdRequested=true;
    this.report(`GOTO ${index+1}: moving…`);
    // Dispatch to independent USB queues together, before waiting for either axis.
    await Promise.all(moving.map(async({a,delta,speed,resolution})=>{
     await a.send('heartbeat',{},false);
     if(generation!==this.jog.generation)return;
     if(!this.valid(index))throw Error(this.jog.unavailableReason()||'Saved position reference is no longer valid.');
-    await a.send('start',{mode:'steps',resolution,direction:Math.sign(delta),steps:Math.abs(delta),speed_sps:speed,ramp_ms:400,defer:true});
+    await a.send('start',{mode:'steps',resolution,direction:Math.sign(delta),steps:Math.abs(delta),speed_sps:speed,ramp_ms:400,defer:true,...(hold?{hold_position:true}:{})});
    }));
    if(generation!==this.jog.generation)return false;
    await Promise.all(moving.map(async({a})=>{
@@ -135,7 +149,8 @@ class PositionSlots {
      const {axis,a}=move;
      if(generation!==this.jog.generation)return;
      if(!this.valid(index))throw Error(this.jog.unavailableReason()||'Saved position reference is no longer valid.');
-     if(!a.last.motor_enabled){
+     if(!a.last.motor_enabled||a.last.motor_holding){
+      if(!a.last.stop_reason)return; // Completion telemetry may follow the status reply.
       if(a.last.stop_reason!=='Step move complete')throw Error(`${axis} stopped: ${a.last.stop_reason}`);
       if(a.last.position_full_steps!==this.slots[index][axis].position)throw Error(`${axis}: commanded position did not match the saved target.`);
       pending.delete(move);
@@ -149,41 +164,80 @@ class PositionSlots {
   finally{this.busy=false;this.slot=null;this.jog.returning=false;}
  }
 }
-if(typeof module!=='undefined')module.exports={Jogger,PositionSlots,keys};
+if(typeof module!=='undefined')module.exports={Jogger,PositionSlots,keys,threeAxisKeys};
 if(typeof document!=='undefined'){
  const $=id=>document.getElementById(id),report=t=>{$('message').textContent=t;};
  class Axis {
   constructor(label){this.label=label;this.port=null;this.last=null;this.seen=0;this.pending=new Map();this.nextId=1;this.chain=Promise.resolve();this.closing=false;}
   send(cmd,fields={},ack=true){if(!this.port?.writable)return Promise.reject(Error(this.label+' disconnected'));const target=this.port,id=this.nextId++;let result=Promise.resolve();if(ack)result=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{this.pending.delete(id);reject(Error(this.label+' command timed out'));},1500);this.pending.set(id,{resolve,reject,timer});});this.chain=this.chain.catch(()=>{}).then(async()=>{const w=target.writable.getWriter();try{await w.write(new TextEncoder().encode(JSON.stringify({cmd,id,...fields})+'\n'));}finally{w.releaseLock();}}).catch(e=>{const p=this.pending.get(id);if(p){clearTimeout(p.timer);this.pending.delete(id);p.reject(e);}else report(e.message);});return ack?result:this.chain;}
-  receive(line){let d;try{d=JSON.parse(line);}catch{return;}if(typeof FirmwareStatus!=='undefined')FirmwareStatus.receive(this.label,d);if(typeof CurrentCharts!=='undefined')CurrentCharts.receive(this.label,d);if(typeof BoardControls!=='undefined')BoardControls.receive(this.label,d,(cmd,fields)=>this.send(cmd,fields));if(typeof StallControls!=='undefined')StallControls.receive(this.label,d,(cmd,fields)=>this.send(cmd,fields));if(d.type==='current_samples')return;if(d.type==='ack'){const p=this.pending.get(d.id);if(p){clearTimeout(p.timer);this.pending.delete(d.id);d.ok?p.resolve(d):p.reject(Error(d.error||'Rejected'));}}else if(d.type==='telemetry'){if(d.compact)d={...this.last,...d};this.last=d;this.seen=Date.now();$('status'+this.label).textContent=`${d.device_name} · ${d.device_id}\n${d.temperature_c??'—'} °C · ${d.motion_mode==='braking'?'Slowing down':d.hardware_motion_inhibited?'Hardware interlock active (commanded steps only)':d.motor_enabled?'Moving':'Stopped'} · ${Number(d.profile_speed_sps||0).toFixed(1)} ${stepUnit(d.step_resolution||'half')}/sec\n${d.sensor_error||d.reported_fault||(d.stall_suspected?'Stall suspected':d.driver_fault_asserted?'Driver fault':d.stop_reason)||''}${Number.isFinite(d.position_full_steps)?'\n'+(d.capabilities?.stall_detection_supported?'Commanded position: ':'Position: ')+d.position_full_steps+' full steps':''}`;}}
+  receive(line){let d;try{d=JSON.parse(line);}catch{return;}if(typeof FirmwareStatus!=='undefined')FirmwareStatus.receive(this.label,d);if(typeof CurrentCharts!=='undefined')CurrentCharts.receive(this.label,d);if(!this.closing&&typeof BoardControls!=='undefined')BoardControls.receive(this.label,d,(cmd,fields)=>this.send(cmd,fields));if(typeof StallControls!=='undefined')StallControls.receive(this.label,d,(cmd,fields)=>this.send(cmd,fields));if(d.type==='current_samples')return;if(d.type==='ack'){const p=this.pending.get(d.id);if(p){clearTimeout(p.timer);this.pending.delete(d.id);d.ok?p.resolve(d):p.reject(Error(d.error||'Rejected'));}}else if(d.type==='telemetry'){if(d.compact)d={...this.last,...d};this.last=d;this.seen=Date.now();$('status'+this.label).textContent=`${d.device_name} · ${d.device_id}\n${d.temperature_c??'—'} °C · ${d.motion_mode==='braking'?'Slowing down':d.hardware_motion_inhibited?'Hardware interlock active (commanded steps only)':d.motor_holding?'Holding position':d.motor_enabled?'Moving':'Stopped'} · ${Number(d.profile_speed_sps||0).toFixed(1)} ${stepUnit(d.step_resolution||'half')}/sec\n${d.sensor_error||d.reported_fault||(d.stall_suspected?'Stall suspected':d.driver_fault_asserted?'Driver fault':d.stop_reason)||''}${Number.isFinite(d.position_full_steps)?'\n'+(d.capabilities?.stall_detection_supported?'Commanded position: ':'Position: ')+d.position_full_steps+' full steps':''}`;}}
   async connect(){await jog.stop();try{const port=await navigator.serial.requestPort();if(Object.values(axes).some(a=>a.port===port))throw Error('Choose a different board for each axis.');await port.open({baudRate:115200});this.port=port;if(typeof CurrentCharts!=='undefined')CurrentCharts.reset(this.label);this.last=null;this.seen=0;await port.setSignals({dataTerminalReady:true,requestToSend:false});this.reader=port.readable.getReader();this.reading=this.read();await this.send('stop');await this.send('status');report('Connected '+this.label+'.');}catch(e){report(e.message);await this.close();}}
   async read(){let buffer='';const decoder=new TextDecoder();try{while(this.port){const {value,done}=await this.reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let i;while((i=buffer.indexOf('\n'))>=0){this.receive(buffer.slice(0,i));buffer=buffer.slice(i+1);}if(buffer.length>8192)buffer='';}}catch(e){if(!this.closing)report(e.message);}finally{this.reader.releaseLock();this.reader=null;if(!this.closing){void jog.stop();void this.close();}}}
   async close(){if(this.closing)return;this.closing=true;try{if(this.reader)await this.reader.cancel();if(this.reading)await this.reading;await this.chain.catch(()=>{});if(this.port)await this.port.close();}catch{}finally{this.port=null;if(typeof BoardControls!=='undefined')BoardControls.disconnect(this.label);if(typeof StallControls!=='undefined')StallControls.disconnect(this.label);if(typeof FirmwareStatus!=='undefined')FirmwareStatus.disconnect(this.label);if(typeof CurrentCharts!=='undefined')CurrentCharts.disconnect(this.label);this.last=null;this.seen=0;this.closing=false;for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('Disconnected'));}this.pending.clear();$('status'+this.label).textContent='Disconnected';}}
  }
  const single=document.body.dataset.singleMotor==='true';
- const inputKeys=single?{ArrowLeft:['X',-1],ArrowRight:['X',1],ArrowDown:['X',-1],ArrowUp:['X',1]}:keys;
- const labels=single?['X']:['X','Y'];
- const axes=Object.fromEntries(labels.map(label=>[label,new Axis(label)]));const jog=new Jogger(axes,report,()=>Date.now(),inputKeys);let storage;try{storage=window.localStorage;}catch{}const positions=new PositionSlots(axes,jog,report,storage,undefined,single?'single-motor-position-slots-v1':'gantry-position-slots-v1');
+ const threeAxis=!single&&document.body.dataset.threeAxis==='true';
+ const inputKeys=single?{ArrowLeft:['X',-1],ArrowRight:['X',1],ArrowDown:['X',-1],ArrowUp:['X',1]}:threeAxis?threeAxisKeys:keys;
+ const labels=single?['X']:threeAxis?['X','Y','Z']:['X','Y'];
+ const axes=Object.fromEntries(labels.map(label=>[label,new Axis(label)]));const jog=new Jogger(axes,report,()=>Date.now(),inputKeys);let storage;try{storage=window.localStorage;}catch{}const positions=new PositionSlots(axes,jog,report,storage,undefined,single?'single-motor-position-slots-v1':threeAxis?'three-axis-gantry-position-slots-v1':'gantry-position-slots-v1');
  if(!single&&typeof GantryControls!=='undefined')GantryControls.mount(axes,jog,report);
  if(typeof HomingControls!=='undefined')HomingControls.mount(axes,jog,report,document.querySelector('main'));
- for(let i=0;i<3;i++){$('savePosition'+i).onclick=()=>positions.save(i);$('gotoPosition'+i).onclick=()=>void positions.goto(i,Number($('jogSpeed').value),single?$('jogResolution').value:null);}
+ const speedIds=threeAxis?labels.map(label=>'jogSpeed'+label):['jogSpeed'];
+ const readSpeeds=()=>threeAxis?Object.fromEntries(labels.map(label=>[label,Number($('jogSpeed'+label).value)])):Number($('jogSpeed').value);
+ for(let i=0;i<3;i++){$('savePosition'+i).onclick=()=>positions.save(i);$('gotoPosition'+i).onclick=()=>void positions.goto(i,readSpeeds(),single||threeAxis?$('jogResolution').value:null);}
  for(const label of labels){
   $('setLed'+label).onclick=async()=>{try{await axes[label].send('set_led',{color:$('led'+label).value});await axes[label].send('status');}catch(e){report(e.message);}};
-  $('setPd'+label).onclick=async()=>{try{await axes[label].send('set_pd_voltage',{voltage:Number($('pd'+label).value)});await axes[label].send('status');report(axes[label].last?.capabilities?.power_arm_required?'Voltage requested. Use Enable motor power to connect the rail.':'Voltage requested. Wait two seconds for settling.');}catch(e){report(e.message);}};
+  $('setPd'+label).onclick=async()=>{
+   const voltage=Number($('pd'+label).value);
+   try{
+    await BoardControls.requestVoltage(label,voltage,(cmd,fields)=>axes[label].send(cmd,fields));
+    report(voltage===5?'5 V requested. Motor power off.':voltage+' V requested. Jog when motor power is ready.');
+   }catch(e){report(e.message);}
+  };
   $('connect'+label).onclick=async()=>{if(axes[label].port){await jog.stop();await axes[label].close();}else await axes[label].connect();};
   $('beep'+label).onclick=async()=>{try{await axes[label].send('beep',{duration_ms:2000});report(label+': requested a 2-second test tone.');}catch(e){report(e.message);}};
   $('rename'+label).onclick=async()=>{await jog.stop();const name=$('name'+label).value.trim();if(!/^[\x20-\x7e]{1,32}$/.test(name)){report('Use 1–32 printable ASCII characters.');return;}try{const ack=await axes[label].send('set_device_name',{name});report('Saved '+ack.device_name+'. Reconnect using the new USB name.');await axes[label].close();}catch(e){report(e.message);}};
  }
+ $('holdPosition').onchange=()=>{
+  jog.holdPosition=$('holdPosition').checked;
+  if(!jog.holdPosition&&jog.holdRequested)void jog.stop('Holding disabled.');
+ };
  $('stopAll').onclick=()=>void jog.stop('Stopped. Press a fresh arrow key to jog again.');
+ // Latch the axis until arrow release, including when Shift is released first.
+ const pressedKeys=new Map();
+ const inNavigation=e=>!!e.target.closest?.('.siteNav');
  const editing=e=>['SELECT','TEXTAREA'].includes(e.target.tagName)||(e.target.tagName==='INPUT'&&e.target.type!=='checkbox')||e.target.isContentEditable;
- document.addEventListener('focusin',e=>{if(editing(e)&&(jog.key||jog.active||jog.returning))void jog.stop('Paused while editing settings. Press an arrow after editing to jog.');});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'||(e.code==='Space'&&!editing(e))){e.preventDefault();void jog.stop();return;}if(!inputKeys[e.key]||(['SELECT','TEXTAREA'].includes(e.target.tagName)||(e.target.tagName==='INPUT'&&e.target.type!=='checkbox'))||e.target.isContentEditable)return;e.preventDefault();if(e.repeat)return;jog.press(e.key);});
- document.addEventListener('keyup',e=>{if(inputKeys[e.key]){e.preventDefault();void jog.release(e.key);}});
+ document.addEventListener('focusin', e => {
+  if ((editing(e) || inNavigation(e)) && (jog.key || jog.active || jog.returning))
+   void jog.stop('Jog paused. Return to the controls and press a fresh arrow to jog.');
+ });
+ document.addEventListener('keydown', e => {
+  const moving = jog.key || jog.active || jog.returning;
+  const spaceStops = !editing(e) && (moving || (!inNavigation(e) && e.target !== $('holdPosition')));
+  if (e.key === 'Escape' || (e.code === 'Space' && spaceStops)) {
+   e.preventDefault();
+   void jog.stop();
+   return;
+  }
+  if (!inputKeys[e.key] || editing(e) || inNavigation(e)) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  const key = threeAxis && e.shiftKey && ['ArrowUp','ArrowDown'].includes(e.key) ? 'Shift+' + e.key : e.key;
+  pressedKeys.set(e.key, key);
+  jog.press(key);
+ });
+ document.addEventListener('keyup', e => {
+  if (!inputKeys[e.key] || (inNavigation(e) && !pressedKeys.has(e.key))) return;
+  e.preventDefault();
+  const key = pressedKeys.get(e.key) || e.key;
+  pressedKeys.delete(e.key);
+  void jog.release(key);
+ });
  window.addEventListener('blur',()=>void jog.stop('Paused because the page lost focus. Press an arrow when you return.'));window.addEventListener('pagehide',()=>void jog.stop());document.addEventListener('visibilitychange',()=>{if(document.hidden)void jog.stop('Paused because the page is hidden. Press an arrow when you return.');});
- jog.update=()=>{render();void jog.tick(Number($('jogSpeed').value),Object.fromEntries(labels.map(label=>[label,$('invert'+label).checked])),$('jogResolution').value);};
- for(const id of ['jogSpeed','jogResolution',...labels.map(label=>'invert'+label)])$(id).onchange=()=>{if(id==='jogResolution')$(id).blur();jog.update();};
+ jog.update=()=>{render();void jog.tick(readSpeeds(),Object.fromEntries(labels.map(label=>[label,$('invert'+label).checked])),$('jogResolution').value);};
+ for(const id of [...speedIds,'jogResolution',...labels.map(label=>'invert'+label)])$(id).onchange=()=>{if(id==='jogResolution')$(id).blur();jog.update();};
  setInterval(jog.update,16);
- setInterval(()=>{for(const a of Object.values(axes))if(a.port&&(jog.key||jog.active||jog.returning)&&!document.hidden&&Date.now()-a.seen<1000)void a.send('heartbeat',{},false);},400);
+ setInterval(()=>{for(const a of Object.values(axes))if(a.port&&!jog.stopsPending&&(jog.key||jog.active||jog.returning||(jog.holdRequested&&a.last?.motor_holding&&jog.ready()))&&!document.hidden&&Date.now()-a.seen<1000)void a.send('heartbeat',{},false);},400);
  for(const button of document.querySelectorAll('[data-arrow]')){button.addEventListener('pointerdown',e=>{e.preventDefault();if(jog.press(button.dataset.arrow))button.setPointerCapture(e.pointerId);});button.addEventListener('pointerup',()=>void jog.release(button.dataset.arrow));button.addEventListener('pointercancel',()=>void jog.stop());button.addEventListener('lostpointercapture',()=>void jog.release(button.dataset.arrow));}
  const stepNames={full:'Full step',half:'Half step (1/2)',quarter:'Quarter step (1/4)',eighth:'Microstep (1/8)',sixteenth:'Microstep (1/16)'};
  const stepName=name=>stepNames[name]||name;
@@ -204,7 +258,7 @@ if(typeof document!=='undefined'){
   const live=!!a.port&&Date.now()-a.seen<1000&&!a.last?.restarting;
   $('setLed'+label).disabled=$('led'+label).disabled=!live||!c.led_colors?.length;
   $('setPd'+label).disabled=$('pd'+label).disabled=!live||!!a.last?.motor_enabled||jog.returning||!c.pd_voltages?.length;
-  $('hardwareStatus'+label).textContent=!live?'Connect for live board controls.':`LED: ${a.last?.led_color||'—'} · ${c.power_arm_required&&!a.last?.pd_request_sent?'No software voltage request sent':'Requested supply: '+(a.last?.pd_voltage_requested??'—')+' V'} · ${a.last?.motor_power_ready?'ready to request motion':a.last?.pd_voltage_requested===5?'choose motor voltage':c.power_arm_required?'motor power off':'waiting for settling'}${c.pd_power_good_supported?` · POWER_GOOD ${a.last.pd_power_good?'high':'low'} · Measured PD ${Number.isFinite(a.last.pd_voltage_measured)?a.last.pd_voltage_measured.toFixed(2)+' V':'unavailable'}${a.last.power_error?' · '+a.last.power_error:''}${a.last.pd_alarm_active?' · PD alarm sounding':''}`:''}`;
+  $('hardwareStatus'+label).textContent=!live?'Connect for live board controls.':`LED: ${a.last?.led_color||'—'} · ${a.last?.pd_request_sent===false?'No software voltage request sent':'Requested supply: '+(a.last?.pd_voltage_requested??'—')+' V'} · ${a.last?.motor_power_ready?'ready to request motion':a.last?.pd_voltage_requested===5?'choose motor voltage':a.last?.power_error||'waiting for motor power'}${c.pd_power_good_supported?` · POWER_GOOD ${a.last.pd_power_good?'high':'low'} · Measured PD ${Number.isFinite(a.last.pd_voltage_measured)?a.last.pd_voltage_measured.toFixed(2)+' V':'unavailable'}${a.last.pd_alarm_active?' · PD alarm sounding':''}`:''}`;
  }
  function renderStepSizes(){
   const connected=Object.values(axes).filter(a=>a.last&&a.port),select=$('jogResolution');
@@ -219,6 +273,10 @@ if(typeof document!=='undefined'){
     select.value=modes.some(([mode])=>mode===selected)?selected:modes[0]?.[0]||'';resolutionKey=key;
    }
   }
+  if(threeAxis)for(const label of labels){
+   $('jogSpeedLabel'+label).textContent=label+' target '+stepUnit(select.value)+'/sec';
+   $('jogSpeed'+label).disabled=jog.returning;
+  }
   if(single){
    const a=axes.X,c=a.last?.capabilities||{},mode=select.value,factor=c.resolutions?.[mode],fullSteps=c.full_steps_per_revolution||200,speed=Number($('jogSpeed').value);
    $('jogSpeedLabel').textContent=`Target ${stepUnit(mode)}/sec`;
@@ -227,17 +285,29 @@ if(typeof document!=='undefined'){
    const live=!!a.port&&Date.now()-a.seen<1000,values=a.last?.winding_current_a;
    $('windingCurrent').textContent=!live?'Connect for live current readings':Array.isArray(values)&&values.length===2&&values.every(Number.isFinite)?`A: ${values[0].toFixed(2)} A · B: ${values[1].toFixed(2)} A`:a.last?.current_available&&Number.isFinite(a.last.current_a)?`${a.last.current_a.toFixed(2)} A`:'Current readings unavailable on this board';
    $('currentNote').textContent=c.current_note||'Current availability depends on the connected board.';
-   const voltage=a.last?.pd_voltage_measured,measured=live&&Number.isFinite(voltage)&&voltage>=0;
-   $('pdVoltageMeasured').textContent=measured?`${voltage.toFixed(2)} V`:'Unavailable';
-   $('pdVoltageNote').textContent=c.pd_voltage_measurement_supported?(live?`INA226 PD input · POWER_GOOD ${a.last.pd_power_good?'high':'low'}${measured?'':' · voltage sensor unavailable'}`:'Connect for live PD measurements'):measured?'Live measurement reported by the connected board.':'This board does not report measured PD voltage. Use GND → PD with a multimeter; the requested voltage is not a measurement.';
+   const motorRail=c.protected_rail_voltage_supported===true;
+   const voltage=motorRail?a.last?.protected_rail_voltage_v:a.last?.pd_voltage_measured;
+   const measured=live&&Number.isFinite(voltage)&&voltage>=0;
+   $('supplyVoltageLabel').textContent=motorRail?'Motor rail (VM)':'USB-C input voltage';
+   $('pdVoltageMeasured').textContent=measured?`${voltage.toFixed(2)} V`:'—';
+   $('pdVoltageNote').textContent=!live?'Waiting for live board readings.':motorRail
+    ?(measured?'Measured after the motor power fuse.':'Waiting for a reading from the motor rail sensor.')+' Use a USB-C meter for the charger voltage.'
+    :c.pd_voltage_measurement_supported?`INA226 PD input · POWER_GOOD ${a.last.pd_power_good?'high':'low'}${measured?'':' · voltage sensor unavailable'}`
+    :measured?'Measured at the USB-C power input.':'This board has no live USB-C voltage reading. A USB-C meter can measure the input.';
   }
  }
  function render(){
   renderStepSizes();
+  $('holdPosition').disabled=!jog.holdPosition&&(!jog.ready()||!jog.canHold||jog.stopsPending>0||jog.returning);
+  $('holdNote').textContent=Object.values(axes).every(a=>a.port&&a.last)&&!jog.canHold
+   ?'Update the connected stepper firmware to enable holding.'
+   :'Keeps coils energized after a jog or GOTO. Stop releases them.';
   for(const button of document.querySelectorAll('[data-arrow]')){button.disabled=!jog.ready()||jog.stopsPending>0||jog.returning;button.classList.toggle('engaged',jog.held.has(button.dataset.arrow));button.classList.toggle('coasting',jog.states[inputKeys[button.dataset.arrow][0]].braking);}
   for(let i=0;i<3;i++){const slot=positions.slots[i];$('savePosition'+i).disabled=!positions.hasCoordinates()||!positions.idle();$('gotoPosition'+i).disabled=!positions.valid(i)||!positions.idle();$('positionValue'+i).textContent=!slot?'Not saved':positions.hasCoordinates()&&!positions.valid(i)?'Previous board session · save again':labels.map(label=>`${single?'Motor':label} ${Number(slot[label]?.position).toFixed(4)}`).join(' · ')+' full steps';}
-  $('jogPhase').textContent=jog.returning?(positions.busy?`GOTO position ${positions.slot+1}…`:'Stall-based homing…'):jog.phase==='braking'?'Slowing down…':jog.active?'Accelerating / jogging':jog.stopsPending?'Stopping…':jog.ready()?'Ready · press an arrow':jog.unavailableReason();
-  $('brakeEstimate').textContent=`Release can add up to ${Math.max(1,Math.ceil(Number($('jogSpeed').value)*0.2))} ${stepUnit($('jogResolution').value)} of deceleration, plus USB/input latency. Space/Escape stops immediately.`;
+  $('jogPhase').textContent=jog.returning?(positions.busy?`GOTO position ${positions.slot+1}…`:'Stall-based homing…'):jog.phase==='braking'?'Slowing down…':jog.active?'Accelerating / jogging':jog.stopsPending?'Stopping…':jog.ready()?(jog.holding.length?'Holding position'+(single?'':' · '+jog.holding.join(' / ')):'Ready · press an arrow'):jog.unavailableReason();
+  const speeds=readSpeeds(),brakingSteps=value=>Number.isFinite(value)&&value>0?Math.max(1,Math.ceil(value*0.2)):'—';
+  const braking=threeAxis?labels.map(label=>label+' '+brakingSteps(speeds[label])).join(' / '):brakingSteps(speeds);
+  $('brakeEstimate').textContent=`Release can add up to ${braking} ${stepUnit($('jogResolution').value)} of deceleration, plus USB/input latency. Space/Escape stops immediately.`;
   for(const label of labels){renderHardware(label);const a=axes[label];$('connect'+label).textContent=a.port?'Disconnect '+(single?'motor':label):'Connect '+(single?'motor':label);$('beep'+label).disabled=!a.port||Date.now()-a.seen>1000;$('rename'+label).disabled=!a.port||Date.now()-a.seen>1000||!a.last?.usb_name_supported||a.last?.motor_enabled;}
  }
  render();

@@ -29,7 +29,8 @@ int main(void) {
     assert(frame);
     assert(cJSON_IsTrue(cJSON_GetObjectItem(frame, "pd_power_good")));
     assert(cJSON_GetObjectItem(frame, "pd_voltage_measured")->valuedouble == 9.0);
-    assert(strcmp(string(frame, "firmware_version"), "1.0.23") == 0);
+    assert(strcmp(string(frame, "firmware_version"), "1.0.25") == 0);
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(frame, "capabilities"), "hold_position_supported")));
     cJSON_Delete(frame);
     heartbeat_seen = true;
     heartbeat_us = fake_us;
@@ -46,6 +47,13 @@ int main(void) {
     fake_pd_registers[2] = 7200;
     sample_stable();
     assert(power_ready());
+    /* A stationary axis still needs a valid PD supply to hold its coils. */
+    fake_motor.mode = STOPPED;
+    fake_motor.enabled = true;
+    fake_pins[PD_GOOD_PIN] = 0;
+    protect(fake_us, fake_motor);
+    assert(!fake_motor.enabled);
+    fake_pins[PD_GOOD_PIN] = 1;
     fake_pd_available = false;
     sample();
     assert(!pd_sensor_valid && !power_ready());
