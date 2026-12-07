@@ -1,7 +1,6 @@
 import { SiteHeader } from "./site-header";
 import {
   nema14EnclosureCatalog,
-  nema17FlatTopEnclosureCatalog,
   nema17SingleShellCatalog,
   nema23EnclosureCatalog,
 } from "./enclosure-catalog";
@@ -84,51 +83,6 @@ function Nema17SingleShellSection() {
             dimensions={`${(part.footprint_mm ?? catalog.footprint_mm).join(" × ")} × ${part.height_mm} mm.`} />
         ))}
       </ul>
-    </section>
-  );
-}
-
-function Nema17FlatTopEnclosureSection() {
-  const catalog = nema17FlatTopEnclosureCatalog;
-  const footprint = catalog.footprint_mm.join(" × ");
-  return (
-    <section aria-labelledby="nema17-flat-top-enclosure-heading" className="mt-5">
-      <h2
-        id="nema17-flat-top-enclosure-heading"
-        className="text-2xl font-semibold tracking-tight"
-      >
-        NEMA17 flat-top controller enclosure
-      </h2>
-      <p className="mt-1 text-sm text-slate-600">
-        {footprint} mm · {catalog.mounting_pitch_mm} mm bolt pitch · PCB v
-        {catalog.board_revision} fit-test draft
-      </p>
-      <p className="mt-3 text-sm text-slate-600">
-        The top is a single flat face, so the motor can stand on it and a label
-        can go on it. The two parts meet at the PCB surface and wall in the
-        board on every side, which makes them 1.5 mm wider than the PCB all
-        round. Print the cover with its top face on the bed.
-      </p>
-      <ul
-        aria-label="NEMA17 flat-top enclosure parts"
-        className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white"
-      >
-        {catalog.parts.map((part) => (
-          <EnclosurePartRow
-            key={part.id}
-            part={part}
-            root="assets/nema17-flat-top-enclosure/"
-            idPrefix="nema17-flat-top-enclosure"
-            dimensions={`${footprint} × ${part.height_mm} mm.`}
-          />
-        ))}
-      </ul>
-      <p className="mt-3 text-sm text-slate-600">
-        Both LEDs show through notches in the blank wall opposite the JST
-        connector, and through holes in the top. The status LED&apos;s top hole
-        is inside the area a centered 38.1 × 19.05 mm label covers; its side
-        notch stays open.
-      </p>
       <p className="mt-3 flex flex-wrap gap-3 text-sm">
         <a className={linkClass} href="assets/nema17-label/tscircuit-nema17-sticker-v6.pdf" download>
           Label PDF
@@ -349,7 +303,6 @@ export function AssetsPage() {
             Download printable motor spacers and controller enclosures.
           </p>
           <Nema17SingleShellSection />
-          <Nema17FlatTopEnclosureSection />
           <Nema14EnclosureSection />
           <Nema23EnclosureSection />
           <SpacerSection />
