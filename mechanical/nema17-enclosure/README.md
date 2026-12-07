@@ -3,7 +3,7 @@
 This directory preserves the native CadQuery source and fit notes for PCB
 v1.0.57. The six original STEP/STL exports and their catalog checksums are
 available in the [v4 archive](https://github.com/tscircuit/motorcontrol/tree/73542393b2bdec1e0e8772adab5c13cb0a07c525/dist/assets/nema17-enclosure).
-For PCB v1.0.58, use the [flat-top enclosure on the Assets page](../../dist/assets.html#nema17-flat-top-enclosure-heading).
+For PCB v1.0.58, use the [single-shell enclosure on the Assets page](../../dist/assets.html#nema17-single-shell-heading).
 
 | Part | Height | Exterior |
 | --- | --- | --- |
