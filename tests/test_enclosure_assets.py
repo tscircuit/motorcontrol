@@ -232,11 +232,13 @@ class EnclosureAssetsTest(unittest.TestCase):
     def test_single_shell_export_fits_the_three_port_profiles(self):
         assets = ROOT / "dist/assets/nema17-single-shell"
         catalog = json.loads((assets / "catalog.json").read_text())
-        faces = []
+        meshes = {}
         for part in catalog["parts"]:
             mesh = (assets / part["stl"]).read_bytes()
-            for t in struct.iter_unpack("<12fH", mesh[84:]):
-                faces.append([t[3:6], t[6:9], t[9:12]])
+            meshes[part["id"]] = [[t[3:6], t[6:9], t[9:12]] for t in struct.iter_unpack("<12fH", mesh[84:])]
+        self.assertAlmostEqual(max(v[2] for tri in meshes["bottom"] for v in tri), 3.4, places=4)
+        faces = meshes["top"]
+        self.assertAlmostEqual(min(v[1] for tri in faces for v in tri), -23.66, places=4)
         usb = [[(x, z) for x, y, z in tri] for tri in faces
                if all(abs(y - 22.46) < 1e-4 for x, y, z in tri)]
         jst = [[(y, z) for x, y, z in tri] for tri in faces
@@ -251,7 +253,8 @@ class EnclosureAssetsTest(unittest.TestCase):
                 self.assertFalse(material_at(usb, center + sign * 4.64, 7.0))
                 self.assertTrue(material_at(usb, center + sign * 4.80, 7.0))
                 self.assertFalse(material_at(usb, center, 6.65 + sign * 1.78))
-                self.assertTrue(material_at(usb, center, 6.65 + sign * 1.92))
+                lower_relief = 0.15 if sign < 0 else 0
+                self.assertTrue(material_at(usb, center, 6.65 + sign * (1.92 + lower_relief)))
                 for z in (5.15, 8.15):
                     self.assertTrue(material_at(usb, center + sign * 4.6, z))
         self.assertTrue(material_at(usb, 0.5, 6.65))

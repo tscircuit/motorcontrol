@@ -72,9 +72,11 @@ function Nema17SingleShellSection() {
         {catalog.footprint_mm.join(" × ")} × 14.3 mm assembled · PCB v{catalog.board_revision} · Fit-test draft
       </p>
       <p className="mt-3 text-sm text-slate-600">
-        The r3 cover and r2 tray form two rounded USB-C openings. The side window fits the four-wire JST plug. Print both parts as a pair.
+        The r4 cover surrounds both USB-C sockets. The r3 spacer sits below the PCB.
+        Start with the cover offset 1 mm toward USB. Lower it over the unplugged board, then slide it back into bolt alignment before fastening.
       </p>
-      <p className="mt-3 text-sm">
+      <p className="mt-3 flex flex-wrap gap-3 text-sm">
+        <a className={linkClass} href={root + "full-usb-surround.png"}>Compare assembled and exploded views</a>
         <a className={linkClass} href={root + catalog.assembly_step} download>Download assembled STEP</a>
       </p>
       <ul aria-label="NEMA17 single-shell parts" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
