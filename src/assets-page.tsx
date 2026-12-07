@@ -72,7 +72,7 @@ function Nema17SingleShellSection() {
         {catalog.footprint_mm.join(" × ")} × 14.3 mm assembled · PCB v{catalog.board_revision} · Fit-test draft
       </p>
       <p className="mt-3 text-sm text-slate-600">
-        The cover extends to the motor and hides the tray on all four sides except directly below the USB-C ports.
+        The r3 cover and r2 tray form two rounded USB-C openings. The side window fits the four-wire JST plug. Print both parts as a pair.
       </p>
       <p className="mt-3 text-sm">
         <a className={linkClass} href={root + catalog.assembly_step} download>Download assembled STEP</a>
