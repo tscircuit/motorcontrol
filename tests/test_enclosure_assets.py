@@ -229,6 +229,38 @@ class EnclosureAssetsTest(unittest.TestCase):
                         self.assertEqual(any(face_crosses_xy(t, y, z) for t in wall), material,
                                          (wall_x, led_y, degrees, radius))
 
+    def test_single_shell_export_fits_the_three_port_profiles(self):
+        assets = ROOT / "dist/assets/nema17-single-shell"
+        catalog = json.loads((assets / "catalog.json").read_text())
+        faces = []
+        for part in catalog["parts"]:
+            mesh = (assets / part["stl"]).read_bytes()
+            for t in struct.iter_unpack("<12fH", mesh[84:]):
+                faces.append([t[3:6], t[6:9], t[9:12]])
+        usb = [[(x, z) for x, y, z in tri] for tri in faces
+               if all(abs(y - 22.46) < 1e-4 for x, y, z in tri)]
+        jst = [[(y, z) for x, y, z in tri] for tri in faces
+               if all(abs(x - 22.65) < 1e-4 for x, y, z in tri)]
+
+        def material_at(tris, x, z):
+            return any(face_crosses_xy(t, x, z) for t in tris)
+
+        for center in (-6, 7):
+            for sign in (-1, 1):
+                # Check the straight edges and the filled corners of each rounded aperture.
+                self.assertFalse(material_at(usb, center + sign * 4.64, 7.0))
+                self.assertTrue(material_at(usb, center + sign * 4.80, 7.0))
+                self.assertFalse(material_at(usb, center, 6.65 + sign * 1.78))
+                self.assertTrue(material_at(usb, center, 6.65 + sign * 1.92))
+                for z in (5.15, 8.15):
+                    self.assertTrue(material_at(usb, center + sign * 4.6, z))
+        self.assertTrue(material_at(usb, 0.5, 6.65))
+        for sign in (-1, 1):
+            self.assertFalse(material_at(jst, -4.2 + sign * 5.14, 7.75))
+            self.assertTrue(material_at(jst, -4.2 + sign * 5.26, 7.75))
+            self.assertFalse(material_at(jst, -4.2, 7.75 + sign * 2.49))
+            self.assertTrue(material_at(jst, -4.2, 7.75 + sign * 2.61))
+
     def test_legacy_nema17_enclosure_is_not_published(self):
         page = (ROOT / "dist/assets.html").read_text()
         self.assertNotIn('id="enclosure-heading"', page)
