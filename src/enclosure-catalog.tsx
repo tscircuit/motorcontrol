@@ -58,42 +58,42 @@ export const nema14EnclosureCatalog: EnclosureCatalog = {
 
 // Exports from mechanical/nema17-flat-top-enclosure/build-cad.py (CadQuery).
 export const nema17SingleShellCatalog: EnclosureCatalog = {
-  revision: "r3",
+  revision: "r4",
   status: "Fit-test draft. Physical fit unverified.",
   board_revision: "1.0.58",
-  footprint_mm: [45.3, 45.32],
+  footprint_mm: [45.3, 46.32],
   mounting_pitch_mm: 31,
-  assembly_step: "tscircuit-nema17-single-shell-assembly-r3.step",
+  assembly_step: "tscircuit-nema17-single-shell-assembly-r4.step",
   parts: [
     {
       id: "top",
-      title: "Outer shell",
-      stl: "tscircuit-nema17-single-shell-cover-r3.stl",
-      step: "tscircuit-nema17-single-shell-cover-r3.step",
+      title: "Cover with enclosed USB-C openings",
+      stl: "tscircuit-nema17-single-shell-cover-r4.stl",
+      step: "tscircuit-nema17-single-shell-cover-r4.step",
       notes: "M3 head seats sit 10.6 mm above the motor face for 45 mm bolts. Each indicator has a Ø3 mm side hole and a Ø1.5 mm top hole. Print with the flat outer face down.",
       height_mm: 14.15,
     },
     {
       id: "bottom",
-      title: "Inset motor-side tray",
-      stl: "tscircuit-nema17-single-shell-tray-r2.stl",
-      step: "tscircuit-nema17-single-shell-tray-r2.step",
-      notes: "The board rests on four sleeves. Two saddles wrap around the lower corners of the USB-C sockets. Pair this tray with the r3 cover. Print with the motor face down.",
-      footprint_mm: [42.3, 43.62],
-      height_mm: 6.55,
+      title: "Low motor-side spacer",
+      stl: "tscircuit-nema17-single-shell-tray-r3.stl",
+      step: "tscircuit-nema17-single-shell-tray-r3.step",
+      notes: "The four sleeves support the underside of the PCB. Pair this spacer with the r4 cover. Print with the motor face down.",
+      footprint_mm: [42.3, 42.32],
+      height_mm: 3.4,
     },
   ],
   sha256: {
-    "tscircuit-nema17-single-shell-assembly-r3.step":
-      "aea54841396d5810c00f0b5d5f6d0f5331b5ac5767b29ace2887f9aa7fa177a1",
-    "tscircuit-nema17-single-shell-cover-r3.step":
-      "1820c927265c5d93500a2ed56a591906b6fdedc830d818c535f59611245b79a2",
-    "tscircuit-nema17-single-shell-cover-r3.stl":
-      "b67d53c5e49fa6bb3576490d848093dd3e9601867f844de9563822f5cf5ffaa8",
-    "tscircuit-nema17-single-shell-tray-r2.step":
-      "1dd7177de6df46cb47658e516fe974951427a2e29fa7b81aaf2a6cbd649e7401",
-    "tscircuit-nema17-single-shell-tray-r2.stl":
-      "3a30752c7db6176404089444efe13673d9480877e770b4f9b93964d2cf123e84",
+    "tscircuit-nema17-single-shell-assembly-r4.step":
+      "839d131adf022b750996165248db82a8df225266a1599f378c4f91081041f750",
+    "tscircuit-nema17-single-shell-cover-r4.step":
+      "e3d1442e64dc15ba1c22b033c91d0f77906a5cc87b44e491e000571e1621f386",
+    "tscircuit-nema17-single-shell-cover-r4.stl":
+      "a3b5691f2d206f35ded5e7403c97a3d5558b1b61188c749eba5e24dfbc7457a7",
+    "tscircuit-nema17-single-shell-tray-r3.step":
+      "e1dacb5cfcc4d180d911430609f039db74b15b1f531734609f46874ad8ca58d1",
+    "tscircuit-nema17-single-shell-tray-r3.stl":
+      "129372d442c9592d9a75687f94c1b310e1f7516c1fee4ae407b0bb5a90c71f94",
   },
 };
 

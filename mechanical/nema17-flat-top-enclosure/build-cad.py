@@ -62,7 +62,7 @@ VENTS = False            # True adds v4-style slots on the -X and -Y walls
 LEDS = ("D_PWR", "D_STATUS")   # green power LED, RGB status LED
 LED_HOLE_D = 1.5
 
-# The shell and tray meet beside each USB-C socket.
+# The cover lowers offset toward USB, slides rearward, then seats on the PCB.
 SINGLE_SHELL_SEAT_RISE = 2.0  # shorten 45 mm bolt projection into the motor
 SHELL_BOTTOM = 0.15         # stand clear of the motor so the screw posts seat first
 SIDE_LED_D = 3.0
@@ -129,7 +129,6 @@ def env_box(name, clearance):
 USB_NAMES = ("J_USB", "J_MOTOR_USB")
 USB = [ENV[name] for name in USB_NAMES]
 USB_MOUTH_Y = max(e["max"][1] for e in USB)
-WALL_OUT_Y = HALF_Y + D_OUT
 WALL_IN_Y = HALF_Y + D_IN
 
 
@@ -137,9 +136,9 @@ WALL_IN_Y = HALF_Y + D_IN
 USB_NOSE_W, USB_NOSE_H, USB_NOSE_R = 8.94, 3.202, 1.0
 USB_CENTER_Z = PCB_TOP + 1.65
 USB_FACE_Y = WALL_IN_Y + 1.0
-USB_SPLIT_Z = USB_CENTER_Z
+ASSEMBLY_SLIDE = 1.0
+SLIDE_ABOVE_SEAT = 0.15
 FIT = 0.25
-TAB_JOINT = 0.20
 JST_PLUG_W, JST_PLUG_H = 9.8, 4.5  # JST PHR-4 housing
 JST_CENTER_Y = (ENV["J1"]["min"][1] + ENV["J1"]["max"][1]) / 2
 JST_CENTER_Z = PCB_TOP + 2.75
@@ -159,13 +158,6 @@ def usb_body_box(port, gap, bottom):
                HALF_Y-0.40, bottom, port["max"][2]+gap)
 
 
-def tab_region(port, bottom, top, gap=0):
-    # Two local joints alongside the sockets. Leave the center web in the cover.
-    shoulder = 1.05 + gap
-    return box(port["min"][0] - shoulder, port["max"][0] + shoulder,
-               HALF_Y - 1, WALL_OUT_Y + 1, bottom, top)
-
-
 def jst_plug_path(gap):
     return box(HALF_X - 1, 30, JST_CENTER_Y - JST_PLUG_W/2 - gap,
                JST_CENTER_Y + JST_PLUG_W/2 + gap, JST_CENTER_Z - JST_PLUG_H/2 - gap,
@@ -183,13 +175,6 @@ def led_axes():
 
 def build_inset_tray():
     tray = outline(0, 0, FLOOR).val()
-    for port in USB:
-        # The shelf joins the front saddle to the floor below the PCB.
-        bounds = tab_region(port, 0, USB_SPLIT_Z - TAB_JOINT/2)
-        shelf = box(-20, 20, HALF_Y - 1, USB_FACE_Y, 0, FLOOR)
-        wall = box(-20, 20, WALL_IN_Y, USB_FACE_Y, 0, USB_SPLIT_Z)
-        saddle = shelf.fuse(wall).intersect(bounds)
-        tray = tray.fuse(saddle.cut(usb_profile(port, FIT, HALF_Y-1, 30)))
     for x, y in HOLES:
         foot = corner_boss(x, y, 0, BASE_HEIGHT).intersect(outline(0, 0, BASE_HEIGHT).val())
         tray = tray.fuse(foot).cut(cyl(BORE_D, -1, BASE_HEIGHT+1, x, y))
@@ -208,12 +193,15 @@ def side_led_bore(y, diameter, x0, x1):
 def build_enclosure():
     top, seat_z = TOP + SINGLE_SHELL_SEAT_RISE, SEAT_Z + SINGLE_SHELL_SEAT_RISE
     bottom = SHELL_BOTTOM
-    shell = outline(D_OUT, bottom, top).faces(">Z").edges().chamfer(TOP_CHAMFER).val()
+    outer = outline(D_OUT, bottom, top).faces(">Z").edges().chamfer(TOP_CHAMFER).val()
+    # Extend the wall opposite USB through both rear corners for the slide.
+    rear = outer.translate((0, -ASSEMBLY_SLIDE, 0)).cut(outer.translate((0, 0.20, 0)))
+    shell = outer.fuse(rear.intersect(box(-30, 30, -30, 0, -1, top + 1)))
     shell = shell.cut(outline(D_IN, bottom - 1, CEILING).val())
     # A single flat cable landing avoids the shared external pocket. Reinforce
     # the upper lip behind the receptacles, above the PCB insertion envelope.
     shell = shell.cut(box(-13.5, 14.5, USB_FACE_Y, 30, -1, top+1))
-    shell = shell.fuse(box(-13, 14, HALF_Y-0.35, USB_FACE_Y, USB_SPLIT_Z, CEILING+0.1))
+    shell = shell.fuse(box(-13, 14, HALF_Y-0.35, USB_FACE_Y, USB_CENTER_Z, CEILING+0.1))
     step = PCB_TOP + POST_FOOT_H
     flare = (POST_D - POST_FOOT_D) / 2
     for x, y in HOLES:
@@ -227,7 +215,6 @@ def build_enclosure():
         shell = shell.cut(cq.Solid.makeCone(HEAD_POCKET_D / 2, ENTRY_D / 2, 0.2, cq.Vector(x, y, top - 0.2)))
     for port in USB:
         shell = shell.cut(usb_body_box(port, CLEAR, bottom-1))
-        shell = shell.cut(tab_region(port, bottom-1, USB_SPLIT_Z + TAB_JOINT/2, TAB_JOINT))
         shell = shell.cut(usb_profile(port, FIT, HALF_Y-1, 30))
     shell = shell.cut(jst_plug_path(CLEAR))
     for x, y, z in led_axes():
@@ -245,6 +232,9 @@ def build_enclosure():
         vol = shell.intersect(tool).Volume()
         if vol > 1e-6:
             shell = shell.cut(tool)
+    for _, path in assembly_paths(FIT):
+        if shell.intersect(path).Volume() > 1e-7:
+            shell = shell.cut(path)
     return shell.clean()
 
 
@@ -306,36 +296,42 @@ def check(spacer, enclosure):
     return top_faces[0].Area()
 
 
+def assembly_paths(gap):
+    """Swept clearance in the cover frame during lowering, sliding and seating."""
+    below = SHELL_BOTTOM - 1
+    slide = ASSEMBLY_SLIDE
+    lift = SLIDE_ABOVE_SEAT
+    pcb = outline(gap, below, PCB_TOP).val()
+    center = box(-HALF_X - gap, HALF_X + gap, -slide, 0, below, PCB_TOP)
+    yield "board and spacer", pcb.fuse(pcb.translate((0, -slide, 0)), center)
+
+    for name, part in ENV.items():
+        lo, hi = part["min"], part["max"]
+        x0, x1 = lo[0] - gap, hi[0] + gap
+        y0, y1 = lo[1] - gap - slide, hi[1] + gap
+        if name in USB_NAMES:
+            # The lower rim passes in front of the metal nose on the drop.
+            # It then slides over the rounded section before the feet seat.
+            back = HALF_Y - 0.40
+            yield name, box(x0, x1, y0, back, below, hi[2] + gap)
+            yield name, box(x0, x1, back - slide, y1 - slide, below, hi[2] + gap)
+            nose = usb_profile(part, gap, back - slide, y1)
+            yield name, nose.translate((0, 0, -lift))
+            yield name, nose
+        else:
+            yield name, box(x0, x1, y0, y1 - slide, below, hi[2] + gap - lift)
+            yield name, box(x0, x1, y0, y1, lo[2] - gap - lift, hi[2] + gap)
+
+
 def export_single_shell():
     tray = build_inset_tray()
     shell = build_enclosure()
     check(tray, shell)
 
-    # Lower the shell over the board and tray. In its moving frame each obstacle
-    # sweeps down from its final position until it has cleared the skirt.
-    below = SHELL_BOTTOM - 1
-    for name, part in ENV.items():
-        lo, hi = part["min"], part["max"]
-        gap = CLEAR - 0.05
-        path = box(lo[0] - gap, hi[0] + gap, lo[1] - gap, hi[1] + gap, below, hi[2] + gap)
-        if name in USB_NAMES:
-            back_path = usb_body_box(part, FIT, below)
-            nose_path = usb_profile(part, FIT-0.01, HALF_Y-0.40, USB_MOUTH_Y+FIT)
-            lower = box(lo[0]-FIT+0.01, hi[0]+FIT-0.01, HALF_Y-0.40, USB_MOUTH_Y+FIT, below, USB_CENTER_Z)
-            path = back_path.fuse(nose_path, lower)
-        assert shell.intersect(path).Volume() < 1e-6, ("insertion", name)
-    # The PCB footprint also bounds the entire inset tray except the USB tabs.
-    assert shell.intersect(outline(0, below, PCB_TOP).val()).Volume() < 1e-6
+    for name, path in assembly_paths(FIT - 0.015):
+        assert shell.intersect(path).Volume() < 1e-6, ("assembly path", name)
+    assert tray.BoundingBox().zmax < BASE_HEIGHT + 1e-4, "spacer height"
     for port in USB:
-        assert shell.intersect(tab_region(port, below, USB_SPLIT_Z-TAB_JOINT/2)).Volume() < 1e-6, "USB tab insertion"
-
-    # Seat the unplugged PCB from above, then insert cables from outside.
-    assert tray.intersect(outline(0, PCB_BOTTOM, TOP+1).val()).Volume() < 1e-6
-    for port in USB:
-        nose = usb_profile(port, FIT-0.01, HALF_Y-0.40, USB_MOUTH_Y+FIT)
-        upper = box(port["min"][0]-FIT+0.01, port["max"][0]+FIT-0.01,
-                    HALF_Y-0.40, USB_MOUTH_Y+FIT, USB_CENTER_Z, TOP+1)
-        assert tray.intersect(nose.fuse(upper)).Volume() < 1e-6, "USB saddle insertion"
         cx = (port["min"][0] + port["max"][0]) / 2
         overmold = box(cx-6.35, cx+6.35, USB_FACE_Y+0.01, 32,
                        USB_CENTER_Z-3.9, USB_CENTER_Z+3.9)
@@ -344,13 +340,13 @@ def export_single_shell():
     for part in (shell, tray):
         assert part.intersect(jst_plug_path(CLEAR-0.01)).Volume() < 1e-6, "JST plug path"
     assembly = cq.Assembly(name="NEMA17 single-shell enclosure")
-    for name, revision, solid, color in (("cover", "r3", shell, (0.19, 0.23, 0.28)),
-                                         ("tray", "r2", tray, (0.25, 0.29, 0.33))):
+    for name, revision, solid, color in (("cover", "r4", shell, (0.19, 0.23, 0.28)),
+                                         ("tray", "r3", tray, (0.25, 0.29, 0.33))):
         stem = str(OUT / f"tscircuit-nema17-single-shell-{name}-{revision}")
         cq.exporters.export(solid, stem + ".step")
         cq.exporters.export(solid, stem + ".stl", tolerance=0.02, angularTolerance=0.1)
         assembly.add(solid, name=name, color=cq.Color(*color))
-    assembly.export(str(OUT / "tscircuit-nema17-single-shell-assembly-r3.step"))
+    assembly.export(str(OUT / "tscircuit-nema17-single-shell-assembly-r4.step"))
 
 
 def main():

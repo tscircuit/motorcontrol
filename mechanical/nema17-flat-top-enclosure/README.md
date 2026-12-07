@@ -2,13 +2,18 @@
 
 For RP2040 motor-controller PCB v1.0.58.
 
-## Single-shell enclosure (r3 cover, r2 tray)
+## Single-shell enclosure (r4 cover, r3 spacer)
 
-The outer shell covers the top and all four sides. The inset tray seats the PCB
-3.4 mm above the motor. Two saddles on the tray support the bottom half of each USB-C opening.
-Lower the unplugged board onto the tray, lower the cover over the sockets, fasten
-the four bolts, then insert the cables. Print the r3 cover and r2 tray together. The skirt ends 0.15 mm above the motor face so the four M3
-posts can seat on the board. The assembled envelope is 45.3 × 45.32 × 14.3 mm.
+The cover forms the entire rim around each USB-C socket. The 1 mm spacer
+floor and its four 3.4 mm bolt sleeves sit below the PCB. The rear wall
+opposite USB extends 1 mm to accommodate assembly. The envelope measures
+45.3 × 46.32 × 14.3 mm.
+
+Seat the unplugged PCB on the spacer. Start with the cover offset 1 mm
+toward the USB sockets and lower it until the sockets line up with the
+openings. Slide the cover 1 mm away from USB so the rims pass around the
+sockets, then seat the posts and install the bolts. The modeled slide runs
+0.15 mm above the final seat. Check the motion on the first print.
 
 The four M3 head seats are 10.6 mm above the rear motor face, up from 8.6 mm
 on r1. A 45 mm bolt measured under the head projects 34.4 mm beyond that face
@@ -17,10 +22,9 @@ when seated, down from 36.4 mm. The roof rises with the seats to keep the
 bottom out on the actual motor.
 
 The two USB-C mouths are on 13 mm centers. Their modeled 8.94 × 3.20 mm
-rounded shells have 1.00 mm corner radii. Each opening is 9.44 × 3.70 mm
-with R1.25 corners and 0.25 mm nominal clearance. A 3.56 mm web separates
-the openings at the socket centerline, interrupted only by the two local tray
-joints. The flat cable landing sits 0.41 mm ahead of the socket mouths.
+rounded shells have 1.00 mm corner radii. Each rounded opening is 9.44 mm wide. Its 3.70 mm seated clearance profile
+extends another 0.15 mm downward for the assembly slide. The cover carries
+the 3.56 mm web between the sockets. The flat cable landing sits 0.41 mm ahead of the socket mouths.
 Check full seating of both cable overmolds on the first print.
 [Board connector model](https://modelcdn.tscircuit.com/easyeda_models/assets/C165948.obj?uuid=617b05f9bba7410b96c001093d8189e4)
 
@@ -33,10 +37,10 @@ with the wired plug since the printed fit and header placement can vary.
 Each LED has a Ø3.0 mm circular through-hole in the −X wall and a Ø1.5 mm
 top hole. The side holes are centered 1.5 mm above the PCB top and aligned in
 Y with the LEDs. Print the shell flat top down and the tray motor face down.
-Check the printed side holes, USB tab clearance and indicator visibility on a
+Check the printed side holes, slide clearance and indicator visibility on a
 first fit with the v1.0.58 board.
 
-![Previous and fitted port openings with connector models](../../docs/nema17-flat-top-enclosure/single-shell-r3.png)
+![Previous enclosure, full USB surround, and exploded cover and spacer](../../dist/assets/nema17-single-shell/full-usb-surround.png)
 
 Run the builder with `--single-shell` to check the geometry and export the two
 parts as STEP and STL and the assembly as STEP. The builder checks the screw
