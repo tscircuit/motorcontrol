@@ -1,0 +1,558 @@
+import { boardInfo, motorVoltage, type BoardInfo } from "./boards";
+import type { Ack, Capabilities, PortLike, Telemetry } from "./protocol";
+
+export type ControlMode = "jog" | "step" | "spin";
+
+export interface MotorSettings {
+  /** null until the user picks how to control this motor. */
+  mode: ControlMode | null;
+  rpm: number;
+  /** Distance of one Step press, in full motor steps. */
+  stepAmount: number;
+  hold: boolean;
+  reverse: boolean;
+  /** null = the board's default motor voltage. */
+  voltage: number | null;
+}
+
+export const defaultSettings: MotorSettings = {
+  mode: null, rpm: 30, stepAmount: 50, hold: false, reverse: false, voltage: null,
+};
+
+export type Notify = (kind: "error" | "success" | "info", message: string, key?: string) => void;
+
+export interface DeviceHost {
+  notify: Notify;
+  changed(): void;
+  now(): number;
+  storage?: Pick<Storage, "getItem" | "setItem"> | null;
+}
+
+export interface UpdateState {
+  step: "preparing" | "manual-boot" | "drive" | "writing" | "restarting" | "done" | "error";
+  target: string;
+  message?: string;
+}
+
+/** Telemetry arrives every 250 ms; three missed frames means the link is down. */
+export const LIVE_MS = 1500;
+const TEMPERATURE_WINDOW_MS = 180_000;
+
+// Stop reasons that are the expected end of something this page asked for.
+const expectedStops = new Set(["", "Step move complete", "Jog release complete", "Stopped by user", "Motor power off"]);
+const stopText: Record<string, string> = {
+  "Browser heartbeat lost": "Stopped because this tab stopped responding.",
+  "Thermal shutdown": "Stopped: the motor got too hot.",
+  "TMP102 hardware thermal alert": "Stopped: the motor got too hot.",
+  "Driver fault": "Stopped by a driver fault. Check the motor wiring and power.",
+  "Stall auto-stop timeout": "Stopped: the motor stalled.",
+  "Motor supply unavailable while holding": "Motor power dropped while holding.",
+  "Hardware power/temperature interlock active": "Stopped by the power/temperature interlock.",
+};
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+let nextKey = 1;
+
+export class MotorDevice {
+  key = `motor-${nextKey++}`;
+  port: PortLike | null = null;
+  last: Telemetry | null = null;
+  seen = 0;
+  kind: "stepper" | "bldc" | null = null;
+  /** The port went away (unplugged or restarting). The card stays in the list. */
+  lost = false;
+  /** Set while a rename or firmware update restarts the board on purpose. */
+  restartingUntil = 0;
+  update: UpdateState | null = null;
+  /** Message from the last action that failed; cleared by the next success. */
+  error: string | null = null;
+  powering = false;
+  settings: MotorSettings = { ...defaultSettings };
+  temperatures: { t: number; v: number }[] = [];
+
+  private desired = 0;
+  private sent: string | null = null;
+  private pumping = false;
+  private moveActive = false;
+  private pending = new Map<number, { resolve(ack: Ack): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
+  private nextId = 1;
+  private chain: Promise<void> = Promise.resolve();
+  private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  private reading: Promise<void> | null = null;
+  private closing = false;
+  private firstFrame: (() => void)[] = [];
+  private settingsLoaded = false;
+  private askedForIdentity = false;
+
+  constructor(private host: DeviceHost) {}
+
+  // ── identity and state ────────────────────────────────────────────────
+
+  get id(): string | null { return this.last?.device_id ?? null; }
+  get board(): BoardInfo { return boardInfo(this.last); }
+  get name(): string { return this.last?.device_name || this.board.label; }
+  get caps(): Capabilities { return this.last?.capabilities ?? {}; }
+  get live(): boolean { return !!this.port && this.seen > 0 && this.host.now() - this.seen < LIVE_MS; }
+  get resting(): boolean { return !this.last?.motor_enabled || !!this.last.motor_holding; }
+  /** Direction the user is currently asking for (jog held or spin running). */
+  get driving(): number { return this.desired; }
+  get stepping(): boolean { return this.moveActive; }
+
+  get resolution(): string {
+    const offered = this.caps.resolutions ?? { full: 1, half: 2 };
+    return "half" in offered ? "half" : Object.keys(offered)[0] ?? "full";
+  }
+  private get factor(): number { return (this.caps.resolutions ?? { full: 1, half: 2 })[this.resolution] ?? 1; }
+  get stepsPerRevolution(): number { return this.caps.full_steps_per_revolution ?? 200; }
+
+  /** Fastest speed the board accepts, in RPM, for the speed control. */
+  get maxRpm(): number {
+    const limit = this.caps.max_speed_sps;
+    const fromBoard = typeof limit === "number" ? (limit * 60) / (this.stepsPerRevolution * this.factor) : Infinity;
+    return Math.max(1, Math.floor(Math.min(240, fromBoard)));
+  }
+
+  get state(): "connecting" | "unplugged" | "restarting" | "powering" | "moving" | "slowing" | "holding" | "ready" {
+    if (this.lost) return this.host.now() < this.restartingUntil ? "restarting" : "unplugged";
+    if (!this.last || !this.live) return "connecting";
+    if (this.powering) return "powering";
+    if (this.last.motion_mode === "braking") return "slowing";
+    if (this.last.motor_holding) return "holding";
+    if (this.last.motor_enabled) return "moving";
+    return "ready";
+  }
+
+  /** Why motion cannot start, ignoring motor power (that is requested automatically). */
+  blockedReason(): string | null {
+    const d = this.last, c = this.caps;
+    if (this.lost || !this.port) return "Unplugged. Plug the DATA cable back in.";
+    if (!d || !this.live) return "No response from the motor. Check the DATA cable.";
+    if (d.protocol !== 3) return "This firmware is too old to control here. Update the firmware.";
+    if (d.restarting) return "The motor is restarting.";
+    if (d.sensor_error) return "Temperature sensor fault.";
+    if (d.driver_fault_asserted && !(c.fault_stop_mode_supported && d.stop_on_detected_fault === false))
+      return "Driver fault. Check the motor wiring and power.";
+    if (d.thermal_alert || !Number.isFinite(d.temperature_c) || d.temperature_c! >= (c.shutdown_c ?? 75))
+      return "Too hot. Wait for the motor to cool down.";
+    if (d.homing_active) return "Homing is in progress.";
+    if (d.homing_required) return "Saved travel limits need homing first. Use the single stepper page under More.";
+    return null;
+  }
+
+  /** The red line on the motor's card. */
+  get issue(): string | null {
+    if (this.lost) return this.state === "restarting" ? null : "Unplugged. Plug the DATA cable back in.";
+    if (!this.last) return null;
+    return this.blockedReason() ?? this.error ?? (this.last.power_error || null) ?? (this.last.reported_fault || null) ??
+      (this.last.stall_suspected ? "Stall suspected." : null);
+  }
+
+  // ── connection ────────────────────────────────────────────────────────
+
+  async attach(port: PortLike): Promise<void> {
+    await port.open({ baudRate: 115200 });
+    this.port = port;
+    this.lost = false;
+    try {
+      await port.setSignals?.({ dataTerminalReady: true, requestToSend: false });
+      this.reader = port.readable!.getReader();
+    } catch (error) {
+      await this.close();
+      throw error;
+    }
+    this.reading = this.readLoop();
+  }
+
+  /** Controllers send telemetry unprompted once DTR is set, so listening is
+   *  enough. Resolves once a frame carrying the device identity arrives. */
+  identify(timeoutMs: number): Promise<"stepper" | "bldc" | null> {
+    if (this.kind && this.id) return Promise.resolve(this.kind);
+    return new Promise((resolve) => {
+      // Very old firmware never reports an identity; it is accepted without one.
+      const timer = setTimeout(() => resolve(this.kind), timeoutMs);
+      this.firstFrame.push(() => { clearTimeout(timer); resolve(this.kind); });
+    });
+  }
+
+  /** Take over the card of the same motor after it was unplugged or restarted. */
+  inherit(previous: MotorDevice): void {
+    this.key = previous.key;
+    this.temperatures = previous.temperatures;
+    this.settings = previous.settings;
+    this.settingsLoaded = true;
+    this.update = previous.update;
+  }
+
+  private async readLoop(): Promise<void> {
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      while (this.port && this.reader) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let end;
+        while ((end = buffer.indexOf("\n")) >= 0) {
+          this.receive(buffer.slice(0, end));
+          buffer = buffer.slice(end + 1);
+        }
+        if (buffer.length > 8192) buffer = "";
+      }
+    } catch { /* The port went away; handled below. */ }
+    finally {
+      try { this.reader?.releaseLock(); } catch { /* already released */ }
+      this.reader = null;
+      if (!this.closing) void this.markLost();
+    }
+  }
+
+  receive(line: string): void {
+    let data: Telemetry | Ack;
+    try { data = JSON.parse(line); } catch { return; }
+    if (!data || typeof data !== "object") return;
+    if (data.type === "ack") {
+      const waiting = this.pending.get(data.id);
+      if (!waiting) return;
+      clearTimeout(waiting.timer);
+      this.pending.delete(data.id);
+      if (data.ok) waiting.resolve(data); else waiting.reject(Error(data.error || "The motor rejected the command."));
+      return;
+    }
+    if (data.type !== "telemetry") return;
+    if (data.protocol === "bldc-1") this.kind = "bldc";
+    else if ([1, 2, 3].includes(data.protocol as number)) this.kind = "stepper";
+    else return;
+    const merged: Telemetry = data.compact ? { ...this.last, ...data } : data;
+    this.last = merged;
+    this.seen = this.host.now();
+    if (!this.settingsLoaded && merged.device_id) this.loadSettings();
+    const t = merged.temperature_c;
+    if (typeof t === "number" && Number.isFinite(t)) {
+      const points = this.temperatures;
+      if (!points.length || this.seen - points[points.length - 1]!.t >= 1000) {
+        points.push({ t: this.seen, v: t });
+        while (points.length && points[0]!.t < this.seen - TEMPERATURE_WINDOW_MS) points.shift();
+      }
+    }
+    this.noticeStop(merged);
+    if (!merged.device_id) {
+      // Frames sent during a move leave out the identity; ask for a full one.
+      if (!this.askedForIdentity) {
+        this.askedForIdentity = true;
+        void this.send("status", {}, false).catch(() => {});
+      }
+      return;
+    }
+    for (const done of this.firstFrame.splice(0)) done();
+    this.host.changed();
+  }
+
+  /** The board stopped by itself while this page thought it was moving. */
+  private noticeStop(d: Telemetry): void {
+    if (this.pumping || (!this.sent && !this.moveActive)) return;
+    if (d.motor_enabled && !d.motor_holding) return;
+    if (this.moveActive && !d.stop_reason) return; // completion frame follows the status reply
+    this.sent = null;
+    this.desired = 0;
+    this.moveActive = false;
+    const reason = d.stop_reason ?? "";
+    if (!expectedStops.has(reason)) this.fail(stopText[reason] ?? `Stopped: ${reason}.`);
+  }
+
+  send(cmd: string, fields: Record<string, unknown> = {}, ack = true): Promise<Ack | void> {
+    const target = this.port;
+    if (!target?.writable) return Promise.reject(Error("The motor is disconnected."));
+    const id = this.nextId++;
+    let result: Promise<Ack | void> = Promise.resolve();
+    if (ack) {
+      result = new Promise<Ack>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          this.pending.delete(id);
+          reject(Error("The motor did not answer."));
+        }, 1500);
+        this.pending.set(id, { resolve, reject, timer });
+      });
+    }
+    this.chain = this.chain.catch(() => {}).then(async () => {
+      const writer = target.writable!.getWriter();
+      try { await writer.write(new TextEncoder().encode(JSON.stringify({ cmd, id, ...fields }) + "\n")); }
+      finally { writer.releaseLock(); }
+    }).catch((error: Error) => {
+      const waiting = this.pending.get(id);
+      if (!waiting) return;
+      clearTimeout(waiting.timer);
+      this.pending.delete(id);
+      waiting.reject(error);
+    });
+    return ack ? result : this.chain;
+  }
+
+  heartbeat(): void {
+    if (this.live && !this.closing) void this.send("heartbeat", {}, false).catch(() => {});
+  }
+
+  async close(): Promise<void> {
+    if (this.closing) return;
+    this.closing = true;
+    try {
+      await this.reader?.cancel().catch(() => {});
+      await this.reading;
+      await this.chain.catch(() => {});
+      await this.port?.close();
+    } catch { /* closing a vanished port */ }
+    finally {
+      this.port = null;
+      this.closing = false;
+      this.resetMotion();
+      for (const waiting of this.pending.values()) {
+        clearTimeout(waiting.timer);
+        waiting.reject(Error("The motor is disconnected."));
+      }
+      this.pending.clear();
+    }
+  }
+
+  async markLost(): Promise<void> {
+    if (this.lost) return;
+    this.lost = true;
+    await this.close();
+    this.host.changed();
+  }
+
+  private resetMotion(): void {
+    this.desired = 0;
+    this.sent = null;
+    this.moveActive = false;
+    this.powering = false;
+  }
+
+  // ── settings ──────────────────────────────────────────────────────────
+
+  private get storageKey(): string { return `motorcontrol:motor:${this.id}`; }
+
+  private loadSettings(): void {
+    this.settingsLoaded = true;
+    try {
+      const saved = JSON.parse(this.host.storage?.getItem(this.storageKey) || "null");
+      if (saved && typeof saved === "object") this.settings = { ...defaultSettings, ...saved };
+    } catch { /* unreadable storage keeps the defaults */ }
+  }
+
+  updateSettings(patch: Partial<MotorSettings>): void {
+    const previous = this.settings;
+    this.settings = { ...previous, ...patch };
+    try { if (this.id) this.host.storage?.setItem(this.storageKey, JSON.stringify(this.settings)); } catch { /* private mode */ }
+    if (patch.mode !== undefined && patch.mode !== previous.mode && this.desired) void this.stop();
+    else if (patch.hold === false && this.last?.motor_holding) void this.stop();
+    else if (this.desired) void this.pump(); // retarget a running jog or spin
+    this.host.changed();
+  }
+
+  async setVoltage(voltage: number): Promise<void> {
+    this.updateSettings({ voltage });
+    const d = this.last;
+    if (!this.live || !d?.motor_power_ready || d.pd_voltage_requested === voltage) return;
+    try {
+      if (d.motor_enabled) await this.stop();
+      await this.requestPower(voltage);
+      this.host.notify("success", `${this.name}: motor power is now ${voltage} V.`, this.key + ":power");
+    } catch (error) { this.fail((error as Error).message); }
+  }
+
+  // ── motion ────────────────────────────────────────────────────────────
+
+  private speedSps(): number {
+    const c = this.caps;
+    const wanted = (this.settings.rpm / 60) * this.stepsPerRevolution * this.factor;
+    const floor = Math.max(c.min_speed_sps ?? 0, 0.01);
+    return Math.max(floor, Math.min(wanted, typeof c.max_speed_sps === "number" ? c.max_speed_sps : Infinity));
+  }
+
+  private ramp(speed: number): Record<string, number> {
+    const c = this.caps;
+    if (c.fixed_ramp_ms === 400) return { ramp_ms: 400 };
+    if (!c.acceleration_supported) return {};
+    const wanted = speed / 0.4;
+    return { acceleration_sps2: Math.max(c.min_acceleration_sps2 ?? 10, Math.min(wanted, c.max_acceleration_sps2 ?? 1000)) };
+  }
+
+  private motionFields(direction: number): Record<string, unknown> {
+    const speed = this.speedSps();
+    return { resolution: this.resolution, direction: direction * (this.settings.reverse ? -1 : 1), speed_sps: speed, ...this.ramp(speed) };
+  }
+
+  /** An arrow went down, from a pointer or the keyboard. */
+  arrowDown(direction: 1 | -1): void {
+    const mode = this.settings.mode;
+    if (mode === "jog") this.drive(direction);
+    else if (mode === "spin") this.drive(this.desired === direction ? 0 : direction);
+    else if (mode === "step") void this.stepMove(direction);
+  }
+
+  arrowUp(): void {
+    if (this.settings.mode === "jog") this.drive(0);
+  }
+
+  private drive(direction: number): void {
+    this.desired = direction;
+    this.host.changed();
+    void this.pump();
+  }
+
+  /** Bring the board to the requested continuous motion. Only one runs at a
+   *  time; it re-reads the request after every await, because the user may
+   *  release the arrow while motor power is still coming up. */
+  private async pump(): Promise<void> {
+    if (this.pumping) return;
+    this.pumping = true;
+    try {
+      for (;;) {
+        const want = this.desired;
+        const fields = want ? this.motionFields(want) : null;
+        const key = fields ? JSON.stringify(fields) : null;
+        if (key === this.sent) break;
+        if (fields) {
+          await this.prepare();
+          if (this.desired !== want) continue;
+          await this.send("heartbeat", {}, false);
+          if (this.caps.jog_update_supported) await this.send("jog", fields);
+          else if (this.sent === null) await this.send("start", { mode: "continuous", ...fields });
+          this.sent = key;
+          this.error = null;
+        } else {
+          const hold = this.settings.hold && this.caps.hold_position_supported === true;
+          if (this.caps.deceleration_supported) await this.send("decelerate", hold ? { hold_position: true } : {});
+          else await this.send("stop");
+          this.sent = null;
+          await this.send("status").catch(() => {});
+        }
+      }
+    } catch (error) {
+      this.desired = 0;
+      this.sent = null;
+      if (this.port) await this.send("stop").catch(() => {});
+      this.fail((error as Error).message);
+    } finally {
+      this.pumping = false;
+      this.host.changed();
+    }
+  }
+
+  private async stepMove(direction: 1 | -1): Promise<void> {
+    if (this.pumping || this.moveActive || this.desired) return;
+    this.pumping = true;
+    try {
+      await this.prepare();
+      if (!this.resting) return; // still finishing the previous move
+      const steps = Math.round(this.settings.stepAmount * this.factor);
+      if (!(steps >= 1) || steps > (this.caps.max_steps ?? 100000)) throw Error("Choose a step distance this motor supports.");
+      const hold = this.settings.hold && this.caps.hold_position_supported === true;
+      await this.send("heartbeat", {}, false);
+      await this.send("start", { mode: "steps", steps, ...this.motionFields(direction), ...(hold ? { hold_position: true } : {}) });
+      this.moveActive = true;
+      this.error = null;
+      await this.send("status").catch(() => {});
+    } catch (error) {
+      this.fail((error as Error).message);
+    } finally {
+      this.pumping = false;
+      this.host.changed();
+    }
+  }
+
+  async stop(): Promise<void> {
+    this.resetMotion();
+    this.host.changed();
+    if (!this.port) return;
+    try {
+      await this.send("stop");
+      await this.send("status");
+    } catch (error) {
+      this.fail("Stop was not acknowledged. The motor stops by itself when the connection drops.");
+    }
+  }
+
+  /** Check the board can move and bring up motor power if it is off. Throws
+   *  with a message meant for the user. */
+  private async prepare(): Promise<void> {
+    const blocked = this.blockedReason();
+    if (blocked) throw Error(blocked);
+    const d = this.last!, c = this.caps;
+    if (this.resting && d.temperature_c! >= (c.start_below_c ?? 60))
+      throw Error("Too warm to start. Let the motor cool down first.");
+    if (d.motor_power_ready) return;
+    const voltage = motorVoltage(c.pd_voltages, this.settings.voltage, this.board.defaultVoltage);
+    if (voltage === null) {
+      if (d.motor_power_ready === false) throw Error(d.power_error || "Motor power is not ready. Check the supply on the PWR port.");
+      return; // older firmware does not report motor power
+    }
+    await this.requestPower(voltage);
+  }
+
+  /** Ask the USB-C supply for the motor voltage and wait until the board says
+   *  the rail is usable. */
+  private async requestPower(voltage: number): Promise<void> {
+    const help = `Couldn't get ${voltage} V for the motor. Plug a USB-C PD charger into the PWR port.`;
+    this.powering = true;
+    this.host.changed();
+    try {
+      try {
+        await this.send("set_pd_voltage", { voltage });
+      } catch (error) {
+        throw Error(`${help} (${(error as Error).message})`);
+      }
+      await this.send("status").catch(() => {});
+      const settle = this.caps.pd_settle_ms ?? 2000;
+      const deadline = this.host.now() + settle + 6000;
+      let armed = false;
+      for (;;) {
+        const d = this.last!;
+        if (!this.port) throw Error("Unplugged while powering up.");
+        if (d.motor_power_ready && d.pd_voltage_requested === voltage) return;
+        if (d.power_error) throw Error(`${help} (${d.power_error})`);
+        if (/^(Power fault|Fault latched)/.test(d.power_state ?? "")) throw Error(`${help} (power fault)`);
+        // Firmware before the automatic rail needs an explicit second command.
+        if (this.caps.power_arm_required && d.power_state === "Ready to arm motor power" && !armed) {
+          armed = true;
+          await this.send("arm_power").catch(() => {});
+        }
+        if (this.host.now() > deadline + (d.power_rearm_remaining_ms ?? 0)) throw Error(help);
+        await sleep(100);
+      }
+    } finally {
+      this.powering = false;
+      this.host.changed();
+    }
+  }
+
+  // ── other board actions ───────────────────────────────────────────────
+
+  async beep(): Promise<void> {
+    try { await this.send("beep"); } catch (error) { this.fail((error as Error).message); }
+  }
+
+  /** Saves the name on the board, which then restarts and reconnects. */
+  async rename(name: string): Promise<boolean> {
+    const trimmed = name.trim();
+    if (!/^[\x20-\x7e]{1,32}$/.test(trimmed)) {
+      this.host.notify("error", "Use 1 to 32 plain characters for the name.", this.key + ":name");
+      return false;
+    }
+    try {
+      if (this.last?.motor_enabled) await this.stop();
+      await this.send("set_device_name", { name: trimmed });
+      this.restartingUntil = this.host.now() + 15000;
+      this.host.changed();
+      return true;
+    } catch (error) {
+      this.fail((error as Error).message);
+      return false;
+    }
+  }
+
+  fail(message: string): void {
+    this.error = message;
+    this.host.notify("error", `${this.name}: ${message}`, this.key + ":error");
+    this.host.changed();
+  }
+}

@@ -81,47 +81,32 @@
       await call("close", {key});
     }
   }
-  serial.requestPort = async () => new NativePort(await choose());
+  // One object per device path, so pages can tell a controller they already hold.
+  const chosen = new Map();
+  serial.requestPort = async () => {
+    const path = await choose();
+    if (!chosen.has(path)) chosen.set(path, new NativePort(path));
+    return chosen.get(path);
+  };
+  // Controllers chosen earlier in this page that are still plugged in. The
+  // Motors page uses it to reopen a controller after a rename or update.
+  serial.getPorts = async () => {
+    const present = new Set((await call("ports")).map(device => device.path));
+    return [...chosen.values()].filter(port => present.has(port.path));
+  };
   Object.defineProperty(navigator, "serial", {value: serial});
   addEventListener("pagehide", () => {
     for (const key of sessions) void call("close", {key}, true).catch(() => {});
   });
   setInterval(() => void call("ping").catch(() => {}), 30000);
 
-  function firmwareControls() {
-    const block = document.createElement("section");
-    block.innerHTML = '<h2>Update a NEMA17 controller</h2><p>Stop motion and disconnect all dashboards. Unplug PWR. Leave only this controller connected by DATA through verification.</p><button id="selectNativeBoard">Identify controller</button><p role="status" aria-live="polite"></p><button id="writeNativeBoard" hidden>Install firmware</button>';
-    document.getElementById("desktop-download")?.remove();
-    document.querySelector("main h1").after(block);
-    const select = block.querySelector("#selectNativeBoard");
-    const write = block.querySelector("#writeNativeBoard");
-    const status = block.querySelector('[role="status"]');
-    let path, expected;
-    select.onclick = async () => {
-      write.hidden = true;
-      select.disabled = true;
-      try {
-        path = await choose();
-        status.textContent = "Reading controller identity…";
-        expected = await call("identify", {path});
-        status.textContent = expected.board + " · " + expected.device + " · running " +
-          expected.current + " → install " + expected.target + " (" + expected.build + ")";
-        write.hidden = false;
-      } catch (error) { status.textContent = error.message; }
-      finally { select.disabled = false; }
-    };
-    write.onclick = async () => {
-      if (!confirm("PWR disconnected and only this controller attached? Install firmware " + expected.target + " on " + expected.device + "?")) return;
-      select.disabled = write.disabled = true;
-      status.textContent = "Entering bootloader, copying firmware and checking the restarted controller. Keep DATA connected.";
-      try { status.textContent = await call("flash", {path, expected}); }
-      catch (error) { status.textContent = error.message; }
-      finally { select.disabled = write.disabled = false; write.hidden = true; }
-    };
-  }
+  // The Firmware page (src/app) drives the native updater through this.
+  window.motorcontrolDesktop = {
+    identify: path => call("identify", {path}),
+    flash: (path, expected) => call("flash", {path, expected})
+  };
 
   addEventListener("DOMContentLoaded", () => {
-    if (location.pathname === "/firmware.html") firmwareControls();
     const bar = document.createElement("footer");
     bar.className = "native-footer";
     bar.innerHTML = '<img src="/_desktop/logo.png" alt="tscircuit" width="74"> <span>Motorcontrol Desktop · Native USB</span> <button type="button">Quit desktop</button>';
