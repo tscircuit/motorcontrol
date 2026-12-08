@@ -215,6 +215,12 @@ class EnclosureAssetsTest(unittest.TestCase):
                          if max(v[2] for v in tri) - min(v[2] for v in tri) < 1e-4
                          and face_crosses_xy(tri, x + 2.4, y)]
                 self.assertAlmostEqual(max(seats), 10.6, places=4)
+                # Measure both ends of the 45° chamfer in the exported cover.
+                chamfer = 0.3 if x < 0 < y else 0.8
+                for z, radius in ((14.3 - chamfer, 3.3), (14.3, 3.3 + chamfer)):
+                    ring = [math.hypot(vx - x, vy - y) for tri in triangles
+                            for vx, vy, vz in tri if abs(vz - z) < 1e-4]
+                    self.assertAlmostEqual(min(ring), radius, places=4)
         # Project both faces of the LED wall into YZ. A circular loop of plastic
         # must surround each empty aperture, including below it on the skirt.
         for wall_x in (-22.65, -21.45):

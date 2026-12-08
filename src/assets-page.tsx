@@ -72,7 +72,7 @@ function Nema17SingleShellSection() {
         {catalog.footprint_mm.join(" × ")} × 14.3 mm assembled · PCB v{catalog.board_revision} · Fit-test draft
       </p>
       <p className="mt-3 text-sm text-slate-600">
-        The r4 cover surrounds both USB-C sockets. The r3 spacer sits below the PCB.
+        The r5 cover surrounds both USB-C sockets. The r3 spacer sits below the PCB.
         Start with the cover offset 1 mm toward USB. Lower it over the unplugged board, then slide it back into bolt alignment before fastening.
       </p>
       <p className="mt-3 flex flex-wrap gap-3 text-sm">
