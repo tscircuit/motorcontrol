@@ -38,7 +38,8 @@ TOP_CHAMFER = 0.5
 PITCH = 31.0
 BORE_D = 3.6
 HEAD_POCKET_D = 6.6
-ENTRY_D = 7.0
+HEAD_ENTRY_CHAMFER = 0.8  # 45 degree lead-in at the outside face
+POWER_LED_CORNER_CHAMFER = 0.3  # retain the roof web next to D_PWR
 POST_D = 8.4
 POST_FOOT_D = 6.4        # the board keeps a 6.5 mm circle clear around each bolt
 POST_FOOT_H = 1.8        # foot height, clears every small part near the bolts
@@ -212,7 +213,12 @@ def build_enclosure():
     for x, y in HOLES:
         shell = shell.cut(cyl(BORE_D, PCB_TOP - 1, top + 1, x, y))
         shell = shell.cut(cyl(HEAD_POCKET_D, seat_z, top + 1, x, y))
-        shell = shell.cut(cq.Solid.makeCone(HEAD_POCKET_D / 2, ENTRY_D / 2, 0.2, cq.Vector(x, y, top - 0.2)))
+        pocket_radius = HEAD_POCKET_D / 2
+        chamfer = POWER_LED_CORNER_CHAMFER if x < 0 < y else HEAD_ENTRY_CHAMFER
+        shell = shell.cut(cq.Solid.makeCone(
+            pocket_radius, pocket_radius + chamfer, chamfer,
+            cq.Vector(x, y, top - chamfer),
+        ))
     for port in USB:
         shell = shell.cut(usb_body_box(port, CLEAR, bottom-1))
         shell = shell.cut(usb_profile(port, FIT, HALF_Y-1, 30))
@@ -340,13 +346,13 @@ def export_single_shell():
     for part in (shell, tray):
         assert part.intersect(jst_plug_path(CLEAR-0.01)).Volume() < 1e-6, "JST plug path"
     assembly = cq.Assembly(name="NEMA17 single-shell enclosure")
-    for name, revision, solid, color in (("cover", "r4", shell, (0.19, 0.23, 0.28)),
+    for name, revision, solid, color in (("cover", "r5", shell, (0.19, 0.23, 0.28)),
                                          ("tray", "r3", tray, (0.25, 0.29, 0.33))):
         stem = str(OUT / f"tscircuit-nema17-single-shell-{name}-{revision}")
         cq.exporters.export(solid, stem + ".step")
         cq.exporters.export(solid, stem + ".stl", tolerance=0.02, angularTolerance=0.1)
         assembly.add(solid, name=name, color=cq.Color(*color))
-    assembly.export(str(OUT / "tscircuit-nema17-single-shell-assembly-r4.step"))
+    assembly.export(str(OUT / "tscircuit-nema17-single-shell-assembly-r5.step"))
 
 
 def main():

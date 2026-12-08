@@ -58,19 +58,19 @@ export const nema14EnclosureCatalog: EnclosureCatalog = {
 
 // Exports from mechanical/nema17-flat-top-enclosure/build-cad.py (CadQuery).
 export const nema17SingleShellCatalog: EnclosureCatalog = {
-  revision: "r4",
+  revision: "r5",
   status: "Fit-test draft. Physical fit unverified.",
   board_revision: "1.0.58",
   footprint_mm: [45.3, 46.32],
   mounting_pitch_mm: 31,
-  assembly_step: "tscircuit-nema17-single-shell-assembly-r4.step",
+  assembly_step: "tscircuit-nema17-single-shell-assembly-r5.step",
   parts: [
     {
       id: "top",
       title: "Cover with enclosed USB-C openings",
-      stl: "tscircuit-nema17-single-shell-cover-r4.stl",
-      step: "tscircuit-nema17-single-shell-cover-r4.step",
-      notes: "M3 head seats sit 10.6 mm above the motor face for 45 mm bolts. Each indicator has a Ø3 mm side hole and a Ø1.5 mm top hole. Print with the flat outer face down.",
+      stl: "tscircuit-nema17-single-shell-cover-r5.stl",
+      step: "tscircuit-nema17-single-shell-cover-r5.step",
+      notes: "The four M3 pockets have chamfered openings. Their flat seats sit 10.6 mm above the motor face for 45 mm bolts. Each indicator has a Ø3 mm side hole and a Ø1.5 mm top hole. Print with the flat outer face down.",
       height_mm: 14.15,
     },
     {
@@ -78,18 +78,18 @@ export const nema17SingleShellCatalog: EnclosureCatalog = {
       title: "Low motor-side spacer",
       stl: "tscircuit-nema17-single-shell-tray-r3.stl",
       step: "tscircuit-nema17-single-shell-tray-r3.step",
-      notes: "The four sleeves support the underside of the PCB. Pair this spacer with the r4 cover. Print with the motor face down.",
+      notes: "The four sleeves support the underside of the PCB. Fits the r4 and r5 covers. Print with the motor face down.",
       footprint_mm: [42.3, 42.32],
       height_mm: 3.4,
     },
   ],
   sha256: {
-    "tscircuit-nema17-single-shell-assembly-r4.step":
-      "839d131adf022b750996165248db82a8df225266a1599f378c4f91081041f750",
-    "tscircuit-nema17-single-shell-cover-r4.step":
-      "e3d1442e64dc15ba1c22b033c91d0f77906a5cc87b44e491e000571e1621f386",
-    "tscircuit-nema17-single-shell-cover-r4.stl":
-      "a3b5691f2d206f35ded5e7403c97a3d5558b1b61188c749eba5e24dfbc7457a7",
+    "tscircuit-nema17-single-shell-assembly-r5.step":
+      "79d40c787b00158bd6842f146bdd35d24fd70745922e14ebaa6136be0247287e",
+    "tscircuit-nema17-single-shell-cover-r5.step":
+      "8404c0408c960723581caaa853bc36f6367b13d951e70c22c307ed6387e22d22",
+    "tscircuit-nema17-single-shell-cover-r5.stl":
+      "3d357a910a1d7a07aff4e54ab6e860ae319ca19de256adb93c3b688eed18c754",
     "tscircuit-nema17-single-shell-tray-r3.step":
       "e1dacb5cfcc4d180d911430609f039db74b15b1f531734609f46874ad8ca58d1",
     "tscircuit-nema17-single-shell-tray-r3.stl":

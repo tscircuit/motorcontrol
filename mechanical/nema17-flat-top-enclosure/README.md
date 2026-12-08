@@ -2,7 +2,7 @@
 
 For RP2040 motor-controller PCB v1.0.58.
 
-## Single-shell enclosure (r4 cover, r3 spacer)
+## Single-shell enclosure (r5 cover, r3 spacer)
 
 The cover forms the entire rim around each USB-C socket. The 1 mm spacer
 floor and its four 3.4 mm bolt sleeves sit below the PCB. The rear wall
@@ -18,7 +18,9 @@ sockets, then seat the posts and install the bolts. The modeled slide runs
 The four M3 head seats are 10.6 mm above the rear motor face, up from 8.6 mm
 on r1. A 45 mm bolt measured under the head projects 34.4 mm beyond that face
 when seated, down from 36.4 mm. The roof rises with the seats to keep the
-3.7 mm head pockets. Check the bolt seats clamp the stack before the tips
+3.7 mm head pockets. Three Ø6.6 mm pockets have a 0.8 mm × 45° chamfer
+(Ø8.2 mm at the outside face). The pocket beside the power LED has a
+0.3 mm × 45° chamfer (Ø7.2 mm), leaving a 0.37 mm web at the LED opening. Check the bolt seats clamp the stack before the tips
 bottom out on the actual motor.
 
 The two USB-C mouths are on 13 mm centers. Their modeled 8.94 × 3.20 mm
