@@ -121,12 +121,12 @@ export function MotorCard({ device, store, active, showActive, onFirmware }: {
       <div className="motorMain">
         <div className="motorHead">
           <div>
-            <h2>{device.name}</h2>
+            <h2>{device.name}{device.simulated ? <span className="simTag">Simulated</span> : null}</h2>
             <p className="motorMeta">
               {device.board.label}
               <span aria-hidden="true"> · </span>
-              Firmware {firmware.current}
-              {firmware.outdated ? (
+              {device.simulated ? "No hardware connected" : `Firmware ${firmware.current}`}
+              {firmware.outdated && !device.simulated ? (
                 <a className="firmwareAlert" href="firmware.html" onClick={onFirmware} title={firmware.reason}
                   aria-label={`${firmware.reason} Open the firmware page.`}>!</a>
               ) : null}

@@ -61,6 +61,8 @@ export class MotorDevice {
   kind: "stepper" | "bldc" | null = null;
   /** The port went away (unplugged or restarting). The card stays in the list. */
   lost = false;
+  /** Made by the "Simulated Motor" button; there is no hardware behind it. */
+  simulated = false;
   /** Set while a rename or firmware update restarts the board on purpose. */
   restartingUntil = 0;
   update: UpdateState | null = null;
@@ -152,6 +154,7 @@ export class MotorDevice {
   async attach(port: PortLike): Promise<void> {
     await port.open({ baudRate: 115200 });
     this.port = port;
+    this.simulated = port.simulated === true;
     this.lost = false;
     try {
       await port.setSignals?.({ dataTerminalReady: true, requestToSend: false });

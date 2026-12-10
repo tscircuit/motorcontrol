@@ -83,6 +83,11 @@ function AddButtons({ store, large }: { store: MotorStore; large: boolean }) {
         <strong>NEMA23 Motor</strong>
         {large ? <span>57 mm frame</span> : null}
       </button>
+      {!large && store.canSimulate ? (
+        <button type="button" className="addButton isSimulated" disabled={store.busy} onClick={() => void store.addSimulated()}>
+          Simulated Motor
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -96,6 +101,11 @@ export function MotorsPage({ store, onNavigate }: { store: MotorStore; onNavigat
         <h1>Connect your motor</h1>
         <p className="lede">Plug a USB-C cable from this computer into the port marked <strong>DATA</strong>, then choose your motor.</p>
         <AddButtons store={store} large />
+        {store.canSimulate ? (
+          <button type="button" className="simulate" disabled={store.busy} onClick={() => void store.addSimulated()}>
+            <strong>Simulated Motor</strong> · no hardware, try the controls
+          </button>
+        ) : null}
         {store.supported ? (
           <p className="footnote">
             Motor power goes into the <strong>PWR</strong> port. It switches on by itself the first time you move the motor.

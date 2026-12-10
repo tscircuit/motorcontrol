@@ -35,16 +35,8 @@ a { color: var(--blue); text-underline-offset: .2em; }
 .lede strong, .footnote strong { color: var(--ink); font-weight: 600; }
 .footnote { margin: 1.5rem 0 0; color: var(--muted); font-size: .9rem; line-height: 1.5; }
 .unsupported { max-width: 38rem; margin: 1.5rem auto 0; color: var(--red); line-height: 1.5; }
-.simBanner {
-  margin: 0;
-  padding: .45rem 1rem;
-  background: var(--blue-wash);
-  color: var(--blue-dark);
-  font-size: .85rem;
-  text-align: center;
-}
 
-/* ── Empty state: three big buttons ─────────────────────────────────── */
+/* ── Empty state: three big buttons, plus a quiet simulated option ─── */
 .page.isEmpty { text-align: center; padding-top: clamp(2.5rem, 7vw, 5rem); }
 .page.isEmpty h1 { font-size: clamp(2rem, 4.5vw, 2.9rem); letter-spacing: -.045em; }
 .page.isEmpty .lede { margin-inline: auto; }
@@ -85,6 +77,31 @@ a { color: var(--blue); text-underline-offset: .2em; }
 .addMotor.isLarge .addButton span { color: var(--muted); font-size: .9rem; font-weight: 400; }
 .addMotor.isLarge .addButton.isPrimary span { color: #dbe6ff; }
 .addMotor.isLarge .preview { width: 7.5rem; margin-bottom: auto; }
+.simulate {
+  display: block;
+  margin: 1.25rem auto 0;
+  border: 1px dashed #b9c4d6;
+  border-radius: .6rem;
+  background: none;
+  padding: .7rem 1.1rem;
+  color: var(--muted);
+  font-size: .95rem;
+}
+.simulate strong { color: var(--ink); font-weight: 600; }
+.simulate:hover:enabled { border-color: var(--blue); background: var(--blue-wash); }
+.simulate:disabled { opacity: .5; }
+.addButton.isSimulated { border-style: dashed; border-color: #b9c4d6; color: var(--muted); }
+.simTag {
+  margin-left: .5rem;
+  padding: .12rem .45rem;
+  border: 1px dashed #b9c4d6;
+  border-radius: .35rem;
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: .2em;
+}
 .addIcon { width: 5.5rem; height: 5.5rem; margin: auto 0; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 
 /* ── Motor drawing ──────────────────────────────────────────────────── */

@@ -51,7 +51,8 @@ function Row({ device, store }: { device: MotorDevice; store: MotorStore }) {
         <div className="fwButtons"><button type="button" onClick={() => store.dismissUpdate(device)}>Dismiss</button></div>
       </div>
     );
-  } else if (device.lost) action = <p className="fwStatus">Unplugged.</p>;
+  } else if (device.simulated) action = <p className="fwStatus">Simulated. Nothing to update.</p>;
+  else if (device.lost) action = <p className="fwStatus">Unplugged.</p>;
   else if (!firmware.outdated) action = <p className="fwOk">Up to date</p>;
   else if (!firmware.image) action = <p className="fwStatus">Needs {firmware.target} or newer. See manual install below.</p>;
   else if (confirming) {
@@ -73,11 +74,11 @@ function Row({ device, store }: { device: MotorDevice; store: MotorStore }) {
     <li className="fwRow">
       <MotorPreview family={device.board.family} dimmed={device.lost} />
       <div className="fwInfo">
-        <h2>{device.name}</h2>
+        <h2>{device.name}{device.simulated ? <span className="simTag">Simulated</span> : null}</h2>
         <p>
           {device.board.label}<span aria-hidden="true"> · </span>
-          Firmware {firmware.current}
-          {firmware.outdated && !update ? <span className="firmwareAlert" aria-label="Update available">!</span> : null}
+          {device.simulated ? "No hardware connected" : `Firmware ${firmware.current}`}
+          {firmware.outdated && !update && !device.simulated ? <span className="firmwareAlert" aria-label="Update available">!</span> : null}
         </p>
       </div>
       <div className="fwAction">{action}</div>

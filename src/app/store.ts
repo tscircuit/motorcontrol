@@ -20,8 +20,17 @@ export interface DesktopUpdater {
   flash(path: string, expected: unknown): Promise<string>;
 }
 
+/** Hands out motors that exist only in the page (src/app/sim.ts). */
+export interface SimulatorLike {
+  create(): PortLike;
+  addEventListener?: SerialLike["addEventListener"];
+}
+
 export interface StoreOptions {
+  /** Real hardware. Auto Detect and the NEMA buttons only ever look here. */
   serial: SerialLike | null;
+  /** Only the "Simulated Motor" button reaches this. */
+  simulator?: SimulatorLike | null;
   notify: Notify;
   storage?: Pick<Storage, "getItem" | "setItem"> | null;
   now?: () => number;
@@ -53,14 +62,16 @@ export class MotorStore {
       now: options.now ?? (() => Date.now()),
       storage: options.storage ?? null,
     };
-    options.serial?.addEventListener?.("disconnect", (event) => {
-      const port = ((event as Event & { port?: PortLike }).port ?? event.target) as PortLike;
-      void this.devices.find((d) => d.port === port)?.markLost();
-    });
-    // A motor that was allowed before shows up by itself when plugged back in.
-    options.serial?.addEventListener?.("connect", (event) => {
-      void this.addFromPort(event.target as unknown as PortLike, true);
-    });
+    for (const source of [options.serial, options.simulator]) {
+      source?.addEventListener?.("disconnect", (event) => {
+        const port = ((event as Event & { port?: PortLike }).port ?? event.target) as PortLike;
+        void this.devices.find((d) => d.port === port)?.markLost();
+      });
+      // A motor that was allowed before shows up by itself when plugged back in.
+      source?.addEventListener?.("connect", (event) => {
+        void this.addFromPort(event.target as unknown as PortLike, true);
+      });
+    }
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -95,8 +106,9 @@ export class MotorStore {
     this.changed();
   }
   get anyOutdated(): boolean {
-    return this.devices.some((d) => d.last && !d.lost && firmwareState(d.last, this.manifest).outdated);
+    return this.devices.some((d) => d.last && !d.lost && !d.simulated && firmwareState(d.last, this.manifest).outdated);
   }
+  get canSimulate(): boolean { return !!this.options.simulator; }
 
   // ── finding motors ────────────────────────────────────────────────────
 
@@ -137,6 +149,15 @@ export class MotorStore {
     this.busy = true;
     this.changed();
     try { await this.choose(expected); }
+    finally { this.busy = false; this.changed(); }
+  }
+
+  /** The "Simulated Motor" button. The only way a simulated motor appears. */
+  async addSimulated(): Promise<void> {
+    if (this.busy || !this.options.simulator) return;
+    this.busy = true;
+    this.changed();
+    try { await this.addFromPort(this.options.simulator.create(), false); }
     finally { this.busy = false; this.changed(); }
   }
 
@@ -222,7 +243,7 @@ export class MotorStore {
   /** Step 1: check the image and restart the board into its USB bootloader. */
   async startUpdate(device: MotorDevice): Promise<void> {
     const id = device.id, fw = firmwareState(device.last, this.manifest);
-    if (!id || !fw.image || device.update?.step === "preparing") return;
+    if (!id || !fw.image || device.simulated || device.update?.step === "preparing") return;
     const target = fw.image.version;
     this.setUpdate(id, { step: "preparing", target });
     try {

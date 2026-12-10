@@ -81,6 +81,8 @@ export interface PortLike {
   getInfo?(): { usbVendorId?: number; usbProductId?: number };
   /** Set by the desktop bridge; the native updater needs it. */
   path?: string;
+  /** A motor made by the "Simulated Motor" button. No hardware behind it. */
+  simulated?: boolean;
 }
 
 export interface SerialLike {

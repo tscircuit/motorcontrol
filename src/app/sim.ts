@@ -1,8 +1,10 @@
-// A stand-in for the real boards, so the page can be tried and tested with no
-// hardware: open the site with ?simulate=nema17,nema23.
+// A stand-in for the real boards. The page only ever shows one when the user
+// presses "Simulated Motor" (SimSerial.create); it is never found by Auto Detect.
 //
-// Each entry is <frame>[:flag…]. Flags: `old` (outdated firmware), `nopd`
-// (the USB-C supply never delivers the motor voltage), `hot` (too warm to start).
+// The tests build a whole fake serial bus from a spec such as
+// "nema17,nema23:old". Each entry is <frame>[:flag…]. Flags: `old` (outdated
+// firmware), `nopd` (the USB-C supply never delivers the motor voltage), `hot`
+// (too warm to start).
 // It speaks the protocol-3 subset this page uses; it is not a firmware model.
 import type { DriveLike } from "./store";
 import type { PortLike, SerialLike } from "./protocol";
@@ -25,6 +27,7 @@ export class SimPort implements PortLike {
   /** In the UF2 bootloader: no serial port until an image is "copied". */
   bootloader = false;
   version: string;
+  simulated = false;
 
   private out: ReadableStreamDefaultController<Uint8Array> | null = null;
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -253,11 +256,11 @@ export class SimPort implements PortLike {
 }
 
 export class SimSerial implements SerialLike {
-  readonly ports: SimPort[];
+  ports: SimPort[];
   private granted = new Set<SimPort>();
   private listeners = { connect: new Set<(event: Event) => void>(), disconnect: new Set<(event: Event) => void>() };
 
-  constructor(spec: string) {
+  constructor(spec = "") {
     const count: Record<string, number> = {};
     this.ports = spec.split(",").map((entry) => entry.trim()).filter(Boolean).map((entry, index) => {
       const [kind, ...flags] = entry.toLowerCase().split(":");
@@ -283,6 +286,25 @@ export class SimSerial implements SerialLike {
 
   async getPorts(): Promise<PortLike[]> {
     return this.ports.filter((port) => this.granted.has(port) && !port.bootloader);
+  }
+
+  /** The "Simulated Motor" button: a motor that exists only in this page.
+   *  One that was removed from the list comes back before a new one is made. */
+  create(): SimPort {
+    const idle = this.ports.find((port) => port.simulated && !port.opened);
+    if (idle) return idle;
+    const made = this.ports.filter((port) => port.simulated);
+    const count = (frame: string) => made.filter((port) => port.options.frame === frame).length;
+    const frame = count("nema17") <= count("nema23") ? "nema17" : "nema23";
+    const n = count(frame) + 1;
+    const port = new SimPort({
+      frame, name: `Simulated ${frame === "nema23" ? "NEMA23" : "NEMA17"}${n > 1 ? " " + n : ""}`,
+      serial: `simulated-${frame}-${n}`, old: false, nopd: false, hot: false,
+    }, this);
+    port.simulated = true;
+    this.ports = [...this.ports, port];
+    this.granted.add(port);
+    return port;
   }
 
   /** Stands in for the browser's chooser: hands out the next unused motor. */

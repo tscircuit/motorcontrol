@@ -197,3 +197,42 @@ test("refuses an image that fails its hash", async () => {
   assert.equal(device().lost, false, "the motor is left running its current firmware");
   await stop();
 });
+
+test("simulated motors appear only from the Simulated Motor button", async () => {
+  const notes: string[] = [];
+  const hardware = new SimSerial(""); // a computer with no motor plugged in
+  const simulator = new SimSerial();
+  const store = new MotorStore({ serial: hardware, simulator, notify: (_kind, message) => notes.push(message) });
+  const stopTimers = store.start();
+  await store.autoDetect();
+  await store.add("nema17");
+  await store.add("nema23");
+  assert.equal(store.devices.length, 0, "Auto Detect and the NEMA buttons never invent a motor");
+  assert.equal(simulator.ports.length, 0);
+
+  await store.addSimulated();
+  await store.addSimulated();
+  assert.deepEqual(store.devices.map((d) => [d.name, d.simulated, d.board.family]),
+    [["Simulated NEMA17", true, "nema17"], ["Simulated NEMA23", true, "nema23"]]);
+  const first = store.devices[0]!;
+  store.manifest = { rp2040_drv8825: { file: "x.uf2", version: "9.9.9", sha256: "" } };
+  assert.equal(store.anyOutdated, false, "a simulated motor never asks for a firmware update");
+  await store.startUpdate(first);
+  assert.equal(first.update, null);
+
+  first.updateSettings({ mode: "jog" });
+  first.arrowDown(1);
+  await until(() => first.state === "moving");
+  first.arrowUp();
+  await until(() => first.state === "ready");
+
+  await store.remove(first);
+  await store.autoDetect();
+  assert.equal(store.devices.length, 1, "Auto Detect does not bring a removed simulated motor back");
+  await store.addSimulated();
+  assert.deepEqual(store.devices.map((d) => d.name).sort(), ["Simulated NEMA17", "Simulated NEMA23"]);
+
+  stopTimers();
+  for (const device of [...store.devices]) await store.remove(device);
+  for (const port of simulator.ports) if (port.opened) await port.close();
+});

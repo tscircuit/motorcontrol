@@ -16,17 +16,17 @@ declare global {
   }
 }
 
-const simulate = new URLSearchParams(location.search).get("simulate");
-const simulator = simulate ? new SimSerial(simulate) : null;
-const serial = simulator ?? ("serial" in navigator ? (navigator as Navigator & { serial: SerialLike }).serial : null);
+const serial = "serial" in navigator ? (navigator as Navigator & { serial: SerialLike }).serial : null;
 
 let storage: Storage | null = null;
 try { storage = window.localStorage; } catch { /* blocked storage: settings last for this visit only */ }
 
 const store: MotorStore = new MotorStore({
   serial,
+  // Simulated motors appear only when the user presses "Simulated Motor".
+  simulator: new SimSerial(),
   storage,
-  desktop: simulator ? null : window.motorcontrolDesktop ?? null,
+  desktop: window.motorcontrolDesktop ?? null,
   notify(kind, message, key) {
     if (kind === "error") toast.error(message, { id: key, duration: 7000 });
     else if (kind === "success") toast.success(message, { id: key });
@@ -38,9 +38,7 @@ const store: MotorStore = new MotorStore({
     if (!response.ok) throw Error("Couldn't download the firmware. Check your connection and try again.");
     return response.arrayBuffer();
   },
-  pickDrive: simulator
-    ? async () => simulator.drive((frame) => store.manifest?.[frame === "nema23" ? "rp2040_drv8462_nema23" : "rp2040_drv8825"]?.version ?? "1.0.17")
-    : window.showDirectoryPicker ? () => window.showDirectoryPicker!({ id: "rpi-rp2", mode: "readwrite" }) : undefined,
+  pickDrive: window.showDirectoryPicker ? () => window.showDirectoryPicker!({ id: "rpi-rp2", mode: "readwrite" }) : undefined,
 });
 
 const pageOf = (pathname: string) => (pathname.endsWith("firmware.html") ? "firmware.html" : "index.html");
@@ -86,7 +84,6 @@ function App() {
   return (
     <>
       <SiteHeader page={page} onNavigate={navigate} firmwareAlert={store.anyOutdated} />
-      {simulator ? <p className="simBanner">Simulated motors. Nothing here is connected to real hardware.</p> : null}
       {page === "firmware.html" ? <FirmwarePage store={store} /> : <MotorsPage store={store} onNavigate={navigate} />}
       <Toaster position="bottom-right" toastOptions={{ className: "toast" }} />
     </>
