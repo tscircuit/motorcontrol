@@ -179,7 +179,7 @@ function updateHardware(){
   $('pdVoltage').value=last?.pd_voltage_requested||5;
   hardwareKey=key;
  }
- $('hardwareStatus').textContent=`LED: ${last?.led_color||'—'} · ${last?.pd_request_sent===false?'No software voltage request sent':'Requested motor supply: '+(last?.pd_voltage_requested??'—')+' V'}${last?.motor_power_ready?' · ready':' · '+BoardControls.powerText(last||{})}`;
+ $('hardwareStatus').textContent=`LED: ${last?.led_color||'—'} · ${last?.pd_request_sent===false?'No software voltage request sent':'Requested motor supply: '+(last?.pd_voltage_requested??'—')+' V'}${last?.motor_power_ready?' · ready':' · '+BoardControls.powerText(last||{})}${c.pd_power_good_supported?` · POWER_GOOD ${last.pd_power_good?'high':'low'} · Measured PD ${Number.isFinite(last.pd_voltage_measured)?last.pd_voltage_measured.toFixed(2)+' V':'unavailable'}${last.pd_alarm_active?' · PD alarm sounding':''}`:''}`;
 }
 $('applyLed').addEventListener('click',async()=>{try{await send('set_led',{color:$('ledColor').value});await send('status');message('LED color applied. Alarms take priority.');}catch(e){message(e.message);}});
 $('applyPd').addEventListener('click',async()=>{

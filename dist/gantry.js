@@ -258,7 +258,7 @@ if(typeof document!=='undefined'){
   const live=!!a.port&&Date.now()-a.seen<1000&&!a.last?.restarting;
   $('setLed'+label).disabled=$('led'+label).disabled=!live||!c.led_colors?.length;
   $('setPd'+label).disabled=$('pd'+label).disabled=!live||!!a.last?.motor_enabled||jog.returning||!c.pd_voltages?.length;
-  $('hardwareStatus'+label).textContent=!live?'Connect for live board controls.':`LED: ${a.last?.led_color||'—'} · ${a.last?.pd_request_sent===false?'No software voltage request sent':'Requested supply: '+(a.last?.pd_voltage_requested??'—')+' V'} · ${a.last?.motor_power_ready?'ready to request motion':a.last?.pd_voltage_requested===5?'choose motor voltage':a.last?.power_error||'waiting for motor power'}`;
+  $('hardwareStatus'+label).textContent=!live?'Connect for live board controls.':`LED: ${a.last?.led_color||'—'} · ${a.last?.pd_request_sent===false?'No software voltage request sent':'Requested supply: '+(a.last?.pd_voltage_requested??'—')+' V'} · ${a.last?.motor_power_ready?'ready to request motion':a.last?.pd_voltage_requested===5?'choose motor voltage':a.last?.power_error||'waiting for motor power'}${c.pd_power_good_supported?` · POWER_GOOD ${a.last.pd_power_good?'high':'low'} · Measured PD ${Number.isFinite(a.last.pd_voltage_measured)?a.last.pd_voltage_measured.toFixed(2)+' V':'unavailable'}${a.last.pd_alarm_active?' · PD alarm sounding':''}`:''}`;
  }
  function renderStepSizes(){
   const connected=Object.values(axes).filter(a=>a.last&&a.port),select=$('jogResolution');
@@ -292,6 +292,7 @@ if(typeof document!=='undefined'){
    $('pdVoltageMeasured').textContent=measured?`${voltage.toFixed(2)} V`:'—';
    $('pdVoltageNote').textContent=!live?'Waiting for live board readings.':motorRail
     ?(measured?'Measured after the motor power fuse.':'Waiting for a reading from the motor rail sensor.')+' Use a USB-C meter for the charger voltage.'
+    :c.pd_voltage_measurement_supported?`INA226 PD input · POWER_GOOD ${a.last.pd_power_good?'high':'low'}${measured?'':' · voltage sensor unavailable'}`
     :measured?'Measured at the USB-C power input.':'This board has no live USB-C voltage reading. A USB-C meter can measure the input.';
   }
  }

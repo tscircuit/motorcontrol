@@ -6,7 +6,7 @@ include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 project(motorcontrol C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
-set(MOTOR_BOARDS drv8825 nema17_drv8847 nema23_drv8452 nema23_drv8462 nema14_a4988 nema14_a4988_v2)
+set(MOTOR_BOARDS drv8825 drv8825_pd nema17_drv8847 nema23_drv8452 nema23_drv8462 nema14_a4988 nema14_a4988_v2)
 set(MOTOR_BOARD "drv8825" CACHE STRING "Target motor controller PCB")
 set_property(CACHE MOTOR_BOARD PROPERTY STRINGS ${MOTOR_BOARDS})
 if(NOT MOTOR_BOARD IN_LIST MOTOR_BOARDS)
@@ -52,12 +52,16 @@ if(MOTOR_BOARD MATCHES "^nema23_drv(8452|8462)$")
     target_compile_definitions(motorcontrol PRIVATE MOTOR_BOARD_DRV${CMAKE_MATCH_1}=1)
     target_link_libraries(motorcontrol hardware_spi)
 endif()
-if(MOTOR_BOARD STREQUAL "drv8825")
+if(MOTOR_BOARD STREQUAL "drv8825_pd")
+    set(PROGRAM_VERSION "1.0.25")
+    target_compile_definitions(motorcontrol PRIVATE MOTOR_BOARD_PD_SENSE=1)
+endif()
+if(MOTOR_BOARD STREQUAL "drv8825" OR MOTOR_BOARD STREQUAL "drv8825_pd")
     target_sources(motorcontrol PRIVATE stall_estimator.c)
 endif()
 # Fingerprint the source and build configuration so live boards can be checked
 # against the actual image, without relying only on a fixed version label.
-set(BUILD_INPUTS boards/nema14-a4988/board.h travel_limits.h stall_response.h stall_estimator.c stall_estimator.h stall_model.h board.h nema23.c nema23.h current_capture.c current_capture.h current_stats.c CMakeLists.txt main.c motor.c motor.h profile.c profile.h settings.c
+set(BUILD_INPUTS boards/nema17-drv8825-1.0.48/board.h boards/nema14-a4988/board.h travel_limits.h stall_response.h stall_estimator.c stall_estimator.h stall_model.h board.h nema23.c nema23.h current_capture.c current_capture.h current_stats.c CMakeLists.txt main.c motor.c motor.h profile.c profile.h settings.c
     settings.h usb_descriptors.c tusb_config.h stepper.pio memory_guard.ld
     boards/nema17-drv8847/board.h boards/nema17-drv8847/sequence.h
     boards/nema17-drv8847/motor.c boards/nema17-drv8847/bridge.pio
