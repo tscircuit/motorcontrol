@@ -236,3 +236,31 @@ test("simulated motors appear only from the Simulated Motor button", async () =>
   for (const device of [...store.devices]) await store.remove(device);
   for (const port of simulator.ports) if (port.opened) await port.close();
 });
+
+test("a PD-sensing board's status lines are not treated as faults", async () => {
+  const { device, errors, stop } = await connect("nema17:sense");
+  assert.equal(device().last!.power_error, "Select motor voltage");
+  assert.equal(device().issue, null, "an idle rail is not an error on the card");
+  device().updateSettings({ mode: "jog" });
+  device().arrowDown(1);
+  await until(() => device().last!.power_error === "Waiting for PD settling");
+  assert.equal(device().state, "powering");
+  await until(() => device().state === "moving");
+  device().arrowUp();
+  await until(() => device().state === "ready");
+  assert.deepEqual(errors(), []);
+  await stop();
+});
+
+test("a PD-sensing board that never gets its voltage is reported once it says so", async () => {
+  const { device, errors, stop } = await connect("nema17:sense:nopd");
+  device().updateSettings({ mode: "jog" });
+  device().arrowDown(1);
+  await until(() => errors().length > 0);
+  device().arrowUp();
+  assert.match(errors()[0]!, /Couldn't get 9 V for the motor.*PD POWER_GOOD is low/);
+  assert.equal(device().last!.pd_fault_kind, "negotiation");
+  assert.ok(device().issue);
+  assert.equal(device().last!.motor_enabled, false);
+  await stop();
+});

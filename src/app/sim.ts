@@ -4,7 +4,7 @@
 // The tests build a whole fake serial bus from a spec such as
 // "nema17,nema23:old". Each entry is <frame>[:flag…]. Flags: `old` (outdated
 // firmware), `nopd` (the USB-C supply never delivers the motor voltage), `hot`
-// (too warm to start).
+// (too warm to start), `sense` (reports power the way the PD-sensing boards do).
 // It speaks the protocol-3 subset this page uses; it is not a firmware model.
 import type { DriveLike } from "./store";
 import type { PortLike, SerialLike } from "./protocol";
@@ -16,6 +16,9 @@ interface SimOptions {
   old: boolean;
   nopd: boolean;
   hot: boolean;
+  /** Reports like the PD-sensing boards: `power_error` is a status line and
+   *  `pd_fault_kind` says whether the supply has actually failed. */
+  sense?: boolean;
 }
 
 const current = { nema17: "1.0.17", nema23: "1.0.18" };
@@ -251,6 +254,12 @@ export class SimPort implements PortLike {
         pd_voltages: nema23 ? [5, 9, 12, 15, 20, 28] : [5, 9, 12, 15, 20],
         pd_settle_ms: nema23 ? 0 : 2000,
       },
+      ...(o.sense ? {
+        power_state: undefined,
+        pd_fault_kind: this.voltage > 5 && Date.now() >= this.powerAt + 500 && !this.powerReady ? "negotiation" : "none",
+        power_error: this.powerReady ? "" : this.voltage <= 5 ? "Select motor voltage"
+          : Date.now() < this.powerAt ? "Waiting for PD settling" : "PD POWER_GOOD is low",
+      } : {}),
     });
   }
 }
@@ -269,7 +278,7 @@ export class SimSerial implements SerialLike {
       return new SimPort({
         frame, name: `${frame === "nema23" ? "NEMA23" : "NEMA17"} motor${n > 1 ? " " + n : ""}`,
         serial: "51m" + String(index + 1).padStart(13, "0"),
-        old: flags.includes("old"), nopd: flags.includes("nopd"), hot: flags.includes("hot"),
+        old: flags.includes("old"), nopd: flags.includes("nopd"), hot: flags.includes("hot"), sense: flags.includes("sense"),
       }, this);
     });
   }

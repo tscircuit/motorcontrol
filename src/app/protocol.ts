@@ -53,7 +53,11 @@ export interface Telemetry {
   pd_request_sent?: boolean;
   motor_power_ready?: boolean;
   power_state?: string;
+  /** Not always a fault: several boards use it to say why the rail is still
+   *  off ("Select motor voltage", "Waiting for PD settling"). */
   power_error?: string;
+  /** Boards that measure the PD input say outright whether it has failed. */
+  pd_fault_kind?: "none" | "disconnected" | "negotiation" | (string & {});
   power_rearm_remaining_ms?: number;
   restarting?: boolean;
   homing_active?: boolean;

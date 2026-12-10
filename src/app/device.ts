@@ -141,11 +141,25 @@ export class MotorDevice {
     return null;
   }
 
+  /** A motor supply that has failed, as opposed to one that is off or still
+   *  settling. Boards report both through `power_error`. */
+  get powerFault(): string | null {
+    const d = this.last;
+    if (!d || d.motor_power_ready) return null;
+    if (d.pd_fault_kind !== undefined) {
+      if (d.pd_fault_kind === "none") return null;
+      if (d.pd_fault_kind === "disconnected") return "No power on the PWR port";
+      return d.power_error || "The USB-C supply didn't deliver the motor voltage";
+    }
+    const text = d.power_error ?? "";
+    return !text || /^(waiting|select motor voltage)/i.test(text) ? null : text;
+  }
+
   /** The red line on the motor's card. */
   get issue(): string | null {
     if (this.lost) return this.state === "restarting" ? null : "Unplugged. Plug the DATA cable back in.";
     if (!this.last) return null;
-    return this.blockedReason() ?? this.error ?? (this.last.power_error || null) ?? (this.last.reported_fault || null) ??
+    return this.blockedReason() ?? this.error ?? this.powerFault ?? (this.last.reported_fault || null) ??
       (this.last.stall_suspected ? "Stall suspected." : null);
   }
 
@@ -486,7 +500,7 @@ export class MotorDevice {
     if (d.motor_power_ready) return;
     const voltage = motorVoltage(c.pd_voltages, this.settings.voltage, this.board.defaultVoltage);
     if (voltage === null) {
-      if (d.motor_power_ready === false) throw Error(d.power_error || "Motor power is not ready. Check the supply on the PWR port.");
+      if (d.motor_power_ready === false) throw Error(this.powerFault || d.power_error || "Motor power is not ready. Check the supply on the PWR port.");
       return; // older firmware does not report motor power
     }
     await this.requestPower(voltage);
@@ -512,7 +526,8 @@ export class MotorDevice {
         const d = this.last!;
         if (!this.port) throw Error("Unplugged while powering up.");
         if (d.motor_power_ready && d.pd_voltage_requested === voltage) return;
-        if (d.power_error) throw Error(`${help} (${d.power_error})`);
+        const fault = this.powerFault;
+        if (fault) throw Error(`${help} (${fault})`);
         if (/^(Power fault|Fault latched)/.test(d.power_state ?? "")) throw Error(`${help} (power fault)`);
         // Firmware before the automatic rail needs an explicit second command.
         if (this.caps.power_arm_required && d.power_state === "Ready to arm motor power" && !armed) {
