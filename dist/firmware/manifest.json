@@ -1,0 +1,25 @@
+{
+  "rp2040_drv8825_pd": {
+    "file": "motorcontrol-drv8825-pd.uf2",
+    "version": "1.0.25",
+    "build": "372474fc33468906",
+    "sha256": "bc52b48608ced25af34f5d23351e569186e6dd0ead76761eafd9773ff88b1460"
+  },
+  "rp2040_drv8825": {
+    "file": "motorcontrol-drv8825.uf2",
+    "version": "1.0.17",
+    "build": "02dfc32b877c0ad5",
+    "sha256": "fb3b94a7ed10e7b3617b33ddf83901169410bf520ebdce08433fa527de7da292"
+  },
+  "rp2040_drv8847": {
+    "file": "motorcontrol-drv8847.uf2",
+    "version": "1.0.17",
+    "build": "7c6a9f17924dbcc2",
+    "sha256": "9a2d55fd01cd3abb3a92c62a618f1b78476d29a847a210bf1b30646a04b596aa"
+  },
+  "rp2040_drv8462_nema23": {
+    "file": "motorcontrol-nema23-wago-drv8462.uf2",
+    "version": "1.0.18",
+    "sha256": "9ffb0860b67ff11b9f92afbfbaf50db5c7576fb11a1bfe7cb275667231a2d0f2"
+  }
+}

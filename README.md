@@ -4,7 +4,15 @@ For the NEMA23 WAGO board marked **REV N / PROTOTYPE**, use the [DRV8462 firmwar
 
 MicroPython motor-control firmware with a Web Serial dashboard. Motion and safety logic are separated from driver chips, board wiring, and MCU services so additional hardware can reuse the controller and protocol.
 
-[Get started](https://motorcontrol.tscircuit.com) · [Motor bench](https://motorcontrol.tscircuit.com/motor-bench.html) · [Porting guide](docs/architecture.md) · [Serial protocol](docs/protocol.md)
+[Motors](https://motorcontrol.tscircuit.com) · [Firmware](https://motorcontrol.tscircuit.com/firmware.html) · [Porting guide](docs/architecture.md) · [Serial protocol](docs/protocol.md)
+
+## Website
+
+The home page is the **Motors** app: press Auto Detect (or NEMA17 / NEMA23), and each connected motor gets a card with Jog, Step and Spin controls, a live temperature graph and its commanded step position. Motor power is requested from the USB-C supply the first time a motor is moved; failures show as a toast and as red text on that motor's card. **Firmware** is the same app at `firmware.html`: it compares each motor with the images in [`dist/firmware/`](dist/firmware/manifest.json) and installs an update through the board's RPI-RP2 drive, or through the native updater inside Motorcontrol Desktop.
+
+The app lives in [`src/app/`](src/app/) and is bundled into the committed `dist/motors.js` and `dist/motors.css` by `npm run build:app`, which also copies the NEMA17 images from `desktop/images/`. `npm run test:app` runs its device logic against the built-in simulator. To try the page with no hardware, press **Simulated Motor** on the connect screen. That button is the only way a simulated motor appears: Auto Detect and the NEMA buttons only ever look at real USB devices.
+
+The earlier dashboards ([Motor bench](https://motorcontrol.tscircuit.com/motor-bench.html), single stepper jog, the two- and three-axis gantries and BLDC) keep their URLs and are listed under **More → Legacy pages**. Multi-axis moves, homing, saved positions and BLDC control are only there.
 
 [Stall-testing record](stall-testing/README.md): fixture procedure, original recordings, model validation and incomplete mounted-XY homing attempts.
 

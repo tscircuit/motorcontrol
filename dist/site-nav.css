@@ -83,6 +83,28 @@
   font-size: .9375rem;
 }
 .navList a:hover, .navList a[aria-current="page"] { background: #edf3ff; }
+.navLabel {
+  margin: .45rem 0 .1rem;
+  padding: .6rem .8rem 0;
+  border-top: 1px solid #e6ebf2;
+  color: #7a8799;
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.navAlert {
+  display: inline-grid;
+  place-items: center;
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 50%;
+  background: #a85a06;
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 1;
+}
 @media (max-width: 39rem) {
   .siteNav { flex-wrap: wrap; gap: 0; padding-top: .8rem; }
   .navItems { width: 100%; justify-content: space-between; }
