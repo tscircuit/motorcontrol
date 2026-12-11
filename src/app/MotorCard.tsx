@@ -9,7 +9,7 @@ import type { MotorStore } from "./store";
 import { TemperatureChart } from "./TemperatureChart";
 
 const modes: { id: ControlMode; title: string; hint: string }[] = [
-  { id: "jog", title: "Jog", hint: "Hold an arrow to move" },
+  { id: "jog", title: "Jog", hint: "Hold to move" },
   { id: "step", title: "Step", hint: "A set distance per press" },
   { id: "spin", title: "Spin", hint: "Runs until you stop it" },
 ];
@@ -19,16 +19,37 @@ const stateText: Record<MotorDevice["state"], string> = {
   moving: "Moving", slowing: "Slowing", holding: "Holding", ready: "Ready",
 };
 
-function Arrow({ direction }: { direction: 1 | -1 }) {
+const arrowTurns: Record<string, number> = { ArrowRight: 0, ArrowDown: 90, ArrowLeft: 180, ArrowUp: 270 };
+
+function Arrow({ turn }: { turn: number }) {
   return (
-    <svg viewBox="0 0 48 48" aria-hidden="true" style={direction < 0 ? { transform: "scaleX(-1)" } : undefined}>
+    <svg viewBox="0 0 48 48" aria-hidden="true" style={turn ? { transform: `rotate(${turn}deg)` } : undefined}>
       <path d="M8 24h30M26 11l13 13-13 13" />
     </svg>
   );
 }
 
+/** What a move button shows: the key that does the same thing. Without keys
+ *  it falls back to an arrow for the direction. */
+function KeyGlyph({ direction, scheme, cap }: { direction: 1 | -1; scheme: KeyScheme | null; cap?: string }) {
+  if (!scheme || !cap) return <Arrow turn={direction > 0 ? 0 : 180} />;
+  const turn = arrowTurns[direction > 0 ? scheme.forward : scheme.back];
+  const name = cap.replace("⇧ ", "");
+  return (
+    <span className="arrowKey" aria-hidden="true">
+      {scheme.shift ? (
+        <svg className="arrowShift" viewBox="0 0 48 48"><path d="M24 7 7 25h9v15h16V25h9Z" /></svg>
+      ) : null}
+      {turn === undefined ? <span className={"arrowLetter" + (name.length > 2 ? " isLong" : "")}>{name}</span> : <Arrow turn={turn} />}
+    </span>
+  );
+}
+
 function ArrowButton({ device, direction, disabled, cap }: { device: MotorDevice; direction: 1 | -1; disabled: boolean; cap?: string }) {
   const engaged = device.driving === direction;
+  const scheme = device.settings.keys;
+  const key = scheme ? (direction > 0 ? scheme.forward : scheme.back) : "";
+  const shortcut = scheme && cap ? (scheme.shift ? "Shift+" : "") + (key in arrowTurns ? key : cap.replace("⇧ ", "")) : undefined;
   const label = `${direction > 0 ? "Forward" : "Backward"}: ${device.name}`;
   const down = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
@@ -38,11 +59,10 @@ function ArrowButton({ device, direction, disabled, cap }: { device: MotorDevice
   };
   return (
     <button type="button" className={"arrow" + (engaged ? " isEngaged" : "")} aria-label={label} aria-pressed={engaged}
-      aria-keyshortcuts={cap ? cap.replace("⇧ ", "Shift+") : undefined}
+      aria-keyshortcuts={shortcut}
       disabled={disabled} onPointerDown={down} onPointerUp={() => device.arrowUp()} onPointerCancel={() => device.arrowUp()}
       onLostPointerCapture={() => device.arrowUp()} onContextMenu={(event) => event.preventDefault()}>
-      <Arrow direction={direction} />
-      {cap ? <kbd className="keycap">{cap}</kbd> : null}
+      <KeyGlyph direction={direction} scheme={scheme} cap={cap} />
     </button>
   );
 }
@@ -123,7 +143,7 @@ function KeysDialog({ device, onSave, onClose }: { device: MotorDevice; onSave(k
           <button key={direction} type="button" className={"keySlot" + (listening === index ? " isListening" : "")}
             aria-label={`${direction > 0 ? "Forward" : "Backward"} key: ${picked[index]?.name ?? "not chosen"}`}
             onClick={() => { setListening(index); setNote(""); }}>
-            <Arrow direction={direction as 1 | -1} />
+            <Arrow turn={direction > 0 ? 0 : 180} />
             <strong>{listening === index ? "Press a key…" : picked[index]?.name ?? "Click to choose"}</strong>
             <span>{direction > 0 ? "Forward" : "Backward"}</span>
           </button>
