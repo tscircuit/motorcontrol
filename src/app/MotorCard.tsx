@@ -93,7 +93,7 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
               Silent mode
             </label>
             <p className="menuHint">
-              Reduces tonal whine from {Math.round((device.caps.silent_mode_min_pulse_hz ?? 3200) * 60 / (16 * device.stepsPerRevolution))}–{Math.round((device.caps.silent_mode_max_pulse_hz ?? 16000) * 60 / (16 * device.stepsPerRevolution))} RPM. Resets on restart.
+              Varies step timing at {Math.round((device.caps.silent_mode_min_pulse_hz ?? 3200) * 60 / (16 * device.stepsPerRevolution))}–{Math.round((device.caps.silent_mode_max_pulse_hz ?? 16000) * 60 / (16 * device.stepsPerRevolution))} RPM. Resets on restart.
             </p>
           </>
         )}

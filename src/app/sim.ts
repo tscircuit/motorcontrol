@@ -43,6 +43,7 @@ export class SimPort implements PortLike {
   private enabled = false;
   private holding = false;
   private silentMode = false;
+  private silentActive = false;
   private holdAfter = false;
   private resolution = "half";
   private stopReason = "";
@@ -109,6 +110,7 @@ export class SimPort implements PortLike {
 
   private halt(reason: string): void {
     this.mode = "stopped";
+    this.silentActive = false;
     this.enabled = this.holding = false;
     this.speed = this.target = 0;
     this.remaining = null;
@@ -117,6 +119,7 @@ export class SimPort implements PortLike {
 
   private finish(reason: string): void {
     this.mode = "stopped";
+    this.silentActive = false;
     this.speed = this.target = 0;
     this.remaining = null;
     this.holding = this.enabled = this.holdAfter;
@@ -185,6 +188,9 @@ export class SimPort implements PortLike {
         this.stopReason = "";
         this.acceleration = Math.max(10, speed() / 0.4);
         this.target = c.direction * speed();
+        const targetPulseHz = Math.abs(this.target) * 16;
+        this.silentActive = this.silentMode && targetPulseHz >= 3200 && targetPulseHz <= 16000 &&
+          Math.abs(this.speed) * 16 <= 16000;
         this.holdAfter = c.hold_position === true;
         if (cmd === "start" && c.mode === "steps") {
           this.mode = "steps";
@@ -246,8 +252,7 @@ export class SimPort implements PortLike {
       temperature_c: Math.round(this.temperature * 10) / 10, sensor_error: null, thermal_alert: false,
       driver_fault_asserted: false, restarting: false,
       motor_enabled: this.enabled, motor_holding: this.holding, motion_mode: this.mode === "steps" ? "steps" : this.mode,
-      ...(this.supportsSilentMode ? { silent_mode: this.silentMode, silent_mode_active: this.silentMode &&
-        this.mode !== "stopped" && Math.abs(this.speed) * 16 >= 3200 && Math.abs(this.speed) * 16 <= 16000 } : {}),
+      ...(this.supportsSilentMode ? { silent_mode: this.silentMode, silent_mode_active: this.silentActive } : {}),
       stop_reason: this.stopReason, step_resolution: this.resolution,
       position_full_steps: Math.round(this.position * 16) / 16,
       profile_speed_sps: Math.abs(this.speed) * this.factor,
