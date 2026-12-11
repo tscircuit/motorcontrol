@@ -50,6 +50,10 @@ The RP2040 shifts individual microsteps up to 7/16 of a nominal interval on eith
 
 The timing applies to motion requested at 3,200–16,000 hardware pulses/s, or 60–300 RPM with a 200-step motor. The ordinary pulse schedule handles other speeds, pulse diagnostics and the calibrated low-speed stall-homing range. Holding uses the usual final coil phase. Telemetry reports the session setting in `silent_mode` and its use on the current move in `silent_mode_active`.
 
+### Choosing a supply voltage
+
+Select **Motor voltage** separately in the motor card settings. On the bench motor, changing from 15 V to 12 V with Silent mode enabled reduced 4–16 kHz microphone energy by another 0.9 dB at 90 RPM and 4.6 dB at 225 RPM. At 225 RPM the measured winding-current vector was 0.85 A RMS at 15 V, 0.82 A at 12 V and 0.59 A at 9 V. Testing covered one forward and one reverse pass per setting. Available torque under load still needs measurement. [Spectrum](../../../docs/drv8825-pd/silent-mode-spectrum.png) · [Measured levels](../../../docs/drv8825-pd/silent-mode-levels.csv)
+
 Circuit references:
 - https://imrishabh18--rp2040-motor-controller-v1-0-48.tscircuit.app/engineering/pd-power-good.md
 - https://imrishabh18--rp2040-motor-controller-v1-0-48.tscircuit.app/engineering/pd-voltage-monitor.md
