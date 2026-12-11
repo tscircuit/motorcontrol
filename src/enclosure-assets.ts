@@ -62,7 +62,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(
       if (controller.signal.aborted) return;
       host.hidden = true;
       status.textContent =
-        "3D preview unavailable. Use the STEP or STL download links above.";
+        "3D preview unavailable. Use the STL download above.";
       console.error(error);
     }
   });

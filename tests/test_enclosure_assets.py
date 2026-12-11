@@ -270,6 +270,27 @@ class EnclosureAssetsTest(unittest.TestCase):
             self.assertFalse(material_at(jst, -4.2, 7.75 + sign * 2.49))
             self.assertTrue(material_at(jst, -4.2, 7.75 + sign * 2.61))
 
+    def test_nema17_thin_roof_downloads(self):
+        directory = "assets/nema17-thin-roof/"
+        catalog = json.loads((ROOT / "dist" / directory / "catalog.json").read_text())
+        links = Links((ROOT / "dist/assets.html").read_text()).urls
+        self.assertEqual({p["id"] for p in catalog["parts"]}, {"plain", "grid"})
+        self.assertEqual({url for url in links if url.startswith(directory)},
+                         {directory + p["stl"] for p in catalog["parts"]})
+        for part in catalog["parts"]:
+            data = (ROOT / "dist" / directory / part["stl"]).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), catalog["sha256"][part["stl"]])
+            # Sample a cell center and the center of one diagonal rib.
+            heights = {0: set(), 4.3 * math.sqrt(2): set()}
+            for facet in struct.iter_unpack("<12fH", data[84:]):
+                a, b, c = facet[3:6], facet[6:9], facet[9:12]
+                if max(a[2], b[2], c[2]) - min(a[2], b[2], c[2]) < 1e-5:
+                    for x, hits in heights.items():
+                        if face_crosses_xy([a, b, c], x, 0):
+                            hits.add(round(a[2], 2))
+            self.assertEqual(heights[0], {0, 0.54})
+            self.assertEqual(heights[4.3 * math.sqrt(2)], {0, 2.70 if part["id"] == "grid" else 0.54})
+
     def test_legacy_nema17_enclosure_is_not_published(self):
         page = (ROOT / "dist/assets.html").read_text()
         self.assertNotIn('id="enclosure-heading"', page)
