@@ -1,10 +1,9 @@
 import { useEffect, type MouseEvent } from "react";
 import type { MotorDevice } from "./device";
+import { keyDirection } from "./keys";
 import { MotorCard } from "./MotorCard";
 import { MotorPreview } from "./MotorPreview";
 import type { MotorStore } from "./store";
-
-const arrowKeys: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
 
 const isTyping = (target: EventTarget | null) => {
   const element = target as HTMLElement | null;
@@ -13,31 +12,46 @@ const isTyping = (target: EventTarget | null) => {
     (element.tagName === "INPUT" && (element as HTMLInputElement).type !== "checkbox") || element.isContentEditable;
 };
 
-/** Arrow keys drive the selected motor. Anything that could leave a jog
+/** Each motor answers to its own keys. Anything that could leave a jog
  *  running without a finger on the key stops it instead. */
 function useKeyboard(store: MotorStore) {
   useEffect(() => {
-    const held = new Map<string, MotorDevice>();
+    // Physical key → the motors it is holding down, and whether Shift was part of it.
+    const held = new Map<string, { shift: boolean; devices: MotorDevice[] }>();
+    const letGo = (codes: string[]) => {
+      const released = new Set<MotorDevice>();
+      for (const code of codes) {
+        for (const device of held.get(code)?.devices ?? []) released.add(device);
+        held.delete(code);
+      }
+      const stillHeld = new Set([...held.values()].flatMap((entry) => entry.devices));
+      for (const device of released) if (!stillHeld.has(device)) device.arrowUp();
+    };
     const down = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return; // the custom keys dialog is reading keys
       if (event.key === "Escape" || (event.code === "Space" && !isTyping(event.target))) {
         if (!store.devices.length) return;
         event.preventDefault();
         store.stopAll();
         return;
       }
-      const direction = arrowKeys[event.key];
-      if (!direction || isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
-      const device = store.active;
-      if (!device?.settings.mode || !device.live) return;
+      if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (held.has(event.code)) return event.preventDefault();
+      const moves = store.devices.flatMap((device) => {
+        const keys = device.settings.keys;
+        const direction = keys && device.live && !device.lost ? keyDirection(keys, event) : 0;
+        return direction ? [{ device, direction }] : [];
+      });
+      if (!moves.length) return;
       event.preventDefault();
-      if (event.repeat || held.has(event.key)) return;
-      held.set(event.key, device);
-      device.arrowDown(direction);
+      if (event.repeat) return;
+      held.set(event.code, { shift: event.shiftKey, devices: moves.map((move) => move.device) });
+      for (const move of moves) move.device.arrowDown(move.direction);
     };
     const up = (event: KeyboardEvent) => {
-      const device = held.get(event.key);
-      held.delete(event.key);
-      if (device && ![...held.values()].includes(device)) device.arrowUp();
+      // Letting go of Shift ends a Shift+key jog even while the key stays down.
+      if (event.key === "Shift") letGo([...held].filter(([, entry]) => entry.shift).map(([code]) => code));
+      else letGo([event.code]);
     };
     const release = () => {
       held.clear();
@@ -119,7 +133,6 @@ export function MotorsPage({ store, onNavigate }: { store: MotorStore; onNavigat
       </main>
     );
   }
-  const active = store.active;
   return (
     <main className="page">
       <div className="listHead">
@@ -128,13 +141,9 @@ export function MotorsPage({ store, onNavigate }: { store: MotorStore; onNavigat
       </div>
       <ul className="motors">
         {devices.map((device) => (
-          <MotorCard key={device.key} device={device} store={store} active={device === active} showActive={devices.length > 1}
-            onFirmware={(event) => onNavigate(event, "firmware.html")} />
+          <MotorCard key={device.key} device={device} store={store} onFirmware={(event) => onNavigate(event, "firmware.html")} />
         ))}
       </ul>
-      <p className="footnote">
-        Arrow keys move {devices.length > 1 ? "the outlined motor" : "the motor"}. Space or Esc stops everything.
-      </p>
     </main>
   );
 }

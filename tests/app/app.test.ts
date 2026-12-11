@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { boardInfo, motorVoltage } from "../../src/app/boards";
 import type { MotorDevice } from "../../src/app/device";
 import { firmwareState, sha256Hex } from "../../src/app/firmware";
+import { keyCaps, keyDirection, keyName, keysLabel, nextKeys, presetKeys, type KeyScheme } from "../../src/app/keys";
 import { SimSerial } from "../../src/app/sim";
 import { MotorStore } from "../../src/app/store";
 
@@ -17,9 +18,9 @@ async function until(check: () => boolean, ms = 6000): Promise<void> {
   }
 }
 
-function bench(spec: string) {
+function bench(spec: string, remembered: Record<string, string> = {}) {
   const notes: { kind: string; message: string }[] = [];
-  const saved = new Map<string, string>();
+  const saved = new Map<string, string>(Object.entries(remembered));
   const serial = new SimSerial(spec);
   const image = new Uint8Array([1, 2, 3]).buffer;
   const store = new MotorStore({
@@ -76,7 +77,7 @@ test("flags outdated and unverifiable firmware", () => {
 test("the first jog powers the motor by itself, then moves while held", async () => {
   const { device, errors, stop } = await connect("nema23");
   assert.equal(device().last!.motor_power_ready, false);
-  device().updateSettings({ mode: "jog" });
+  assert.equal(device().settings.mode, "jog", "jog is the control a new motor starts with");
   device().arrowDown(1);
   await until(() => device().state === "powering");
   await until(() => device().state === "moving");
@@ -262,5 +263,94 @@ test("a PD-sensing board that never gets its voltage is reported once it says so
   assert.equal(device().last!.pd_fault_kind, "negotiation");
   assert.ok(device().issue);
   assert.equal(device().last!.motor_enabled, false);
+  await stop();
+});
+
+const labels = (devices: MotorDevice[]) => devices.map((d) => (d.settings.keys ? keysLabel(d.settings.keys) : null));
+const custom = (back: string, forward: string): KeyScheme => ({ back: "Key" + back, forward: "Key" + forward, shift: false, names: [back, forward] });
+
+test("key schemes: labels, matching and what can be a custom key", () => {
+  const [leftRight, upDown, shiftLeftRight, , ws] = presetKeys.map((preset) => preset.scheme);
+  assert.equal(keyDirection(leftRight!, { code: "ArrowRight", shiftKey: false }), 1);
+  assert.equal(keyDirection(leftRight!, { code: "ArrowRight", shiftKey: true }), 0, "Shift+arrow belongs to another motor");
+  assert.equal(keyDirection(shiftLeftRight!, { code: "ArrowLeft", shiftKey: true }), -1);
+  assert.equal(keyDirection(upDown!, { code: "ArrowDown", shiftKey: false }), -1);
+  assert.equal(keyDirection(ws!, { code: "KeyW", shiftKey: false }), 1);
+  assert.equal(keyDirection(ws!, { code: "KeyA", shiftKey: false }), 0);
+  assert.deepEqual(keyCaps(shiftLeftRight!), ["⇧ ←", "⇧ →"]);
+  assert.deepEqual(keyCaps(ws!), ["S", "W"]);
+  assert.deepEqual([keysLabel(custom("Q", "R")), keyCaps(custom("Q", "R"))], ["Q R Keys", ["Q", "R"]]);
+  assert.equal(keyName("KeyQ", "q"), "Q");
+  assert.equal(keyName("Digit1", "!"), "1");
+  assert.equal(keyName("ArrowUp", "ArrowUp"), "Up");
+  assert.equal(keyName("F5", "F5"), "F5");
+  assert.equal(keyName("Space", " "), null, "Space stops every motor");
+  assert.equal(keyName("ShiftLeft", "Shift"), null);
+  assert.equal(keysLabel(nextKeys(presetKeys.map((preset) => preset.scheme), [custom("Q", "R")])!), "Q R Keys");
+});
+
+test("each new motor takes the next key scheme, and custom pairs are remembered", async () => {
+  const { store, saved, stop } = bench("nema17,nema23,nema17,nema23,nema17,nema23,nema17");
+  for (let i = 0; i < 7; i++) await store.add("nema17");
+  assert.deepEqual(labels(store.devices), ["Left/Right Arrow", "Up/Down Arrow", "Shift Left/Right Arrow", "Shift Up/Down Arrow",
+    "W S Keys", "A D Keys", null]);
+  const first = store.devices[0]!, second = store.devices[1]!, seventh = store.devices[6]!;
+
+  for (const [back, forward] of [["Q", "R"], ["Z", "X"], ["J", "L"], ["U", "O"]]) store.setKeys(seventh, custom(back!, forward!));
+  assert.equal(keysLabel(seventh.settings.keys!), "U O Keys");
+  assert.deepEqual(store.savedKeys.map(keysLabel), ["U O Keys", "J L Keys", "Z X Keys"], "the last three, newest first");
+  store.setKeys(first, store.savedKeys[2]!);
+  assert.deepEqual(store.savedKeys.map(keysLabel), ["Z X Keys", "U O Keys", "J L Keys"]);
+  assert.equal(JSON.parse(saved.get("motorcontrol:custom-keys")!).length, 3);
+  store.setKeys(first, presetKeys[1]!.scheme);
+  assert.deepEqual(store.sharingKeys(first, first.settings.keys!), [second], "two motors may share keys when the user says so");
+  assert.equal(store.savedKeys.length, 3, "a built-in scheme is not saved as a custom one");
+
+  // The second motor's Up/Down was only handed out, and the first motor has
+  // since taken it by choice: on its return it gets the first free scheme.
+  const id = second.id;
+  await store.remove(second);
+  await store.add("nema23");
+  const back = store.devices.find((d) => d.id === id)!;
+  assert.equal(keysLabel(back.settings.keys!), "Left/Right Arrow");
+  await stop();
+});
+
+test("keys handed out earlier give way to a clash, keys the user chose do not", async () => {
+  const leftRight = presetKeys[0]!.scheme;
+  const id = (n: number) => "motorcontrol:motor:51m" + String(n).padStart(13, "0");
+  const { store, stop } = bench("nema17,nema23,nema17", {
+    [id(2)]: JSON.stringify({ keys: leftRight, keysAuto: true }),
+    [id(3)]: JSON.stringify({ keys: leftRight, keysAuto: false, mode: null }),
+    "motorcontrol:custom-keys": JSON.stringify([custom("Q", "R"), { back: "Space", forward: "KeyR" }, "junk"]),
+  });
+  for (let i = 0; i < 3; i++) await store.add("nema17");
+  assert.deepEqual(labels(store.devices), ["Left/Right Arrow", "Up/Down Arrow", "Left/Right Arrow"]);
+  assert.equal(store.devices[2]!.settings.mode, "jog", "a motor saved before jog was the default still starts in jog");
+  assert.deepEqual(store.savedKeys.map(keysLabel), ["Q R Keys"], "unusable saved schemes are dropped");
+  await stop();
+});
+
+test("ramp, microstepping, coil currents and the status light follow the motor", async () => {
+  const { device, errors, stop } = await connect("nema23");
+  assert.equal(device().rampActual(), 0.4);
+  device().arrowDown(1);
+  await until(() => device().state === "moving");
+  assert.equal(device().last!.step_resolution, "half");
+  assert.equal(device().last!.acceleration_sps2, 500, "standard ramp: 200 half steps/s reached in 0.4 s");
+  assert.equal(device().last!.led_color, "blue");
+  device().updateSettings({ rampSeconds: 2, resolution: "sixteenth" });
+  await until(() => device().last!.step_resolution === "sixteenth");
+  assert.equal(device().last!.acceleration_sps2, 800, "1600 sixteenth steps/s reached in 2 s");
+  await until(() => device().currents.length >= 3);
+  const sample = device().currents.at(-1)!;
+  assert.ok(sample.b !== null && Math.abs(Math.hypot(sample.a, sample.b) - 2) < 0.01, "both coils of a 2 A drive");
+  device().arrowUp();
+  await until(() => device().state === "ready");
+  assert.equal(device().last!.led_color, "green");
+  device().updateSettings({ rpm: 240, resolution: "half" });
+  assert.equal(device().rampActual(0.2), 1.6, "the board's acceleration ceiling stretches a quick ramp at high speed");
+  assert.equal(device().rampActual(4), 4);
+  assert.deepEqual(errors(), []);
   await stop();
 });

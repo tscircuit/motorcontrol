@@ -36,6 +36,12 @@ export interface Telemetry {
   firmware_version?: string;
   firmware_build?: string;
   temperature_c?: number | null;
+  /** Two instantaneous, uncalibrated winding samples in amps. */
+  winding_current_a?: (number | null)[] | null;
+  current_a?: number | null;
+  current_available?: boolean;
+  /** "off", a colour name, or "on" for a single-colour LED. */
+  led_color?: string;
   sensor_error?: string | boolean | null;
   thermal_alert?: boolean;
   driver_fault_asserted?: boolean;
