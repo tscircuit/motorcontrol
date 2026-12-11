@@ -19,6 +19,9 @@
 #include "tusb.h"
 #endif
 #include "board.h"
+#ifdef MOTOR_BOARD_PD_SENSE
+#include "boards/nema17-drv8825-1.0.48/silent_timing.h"
+#endif
 #include "stall_response.h"
 #include "current_capture.h"
 #ifdef MOTOR_BOARD_NEMA23
@@ -519,6 +522,11 @@ static cJSON *capabilities(void) {
     add_string(c, "pd_voltage_source", "INA226");
     add_string(c, "pcb_revision", "1.0.48");
 #endif
+#ifdef MOTOR_BOARD_PD_SENSE
+    add_bool(c, "silent_mode_supported", true);
+    add_number(c, "silent_mode_min_pulse_hz", SILENT_MIN_PULSE_HZ);
+    add_number(c, "silent_mode_max_pulse_hz", SILENT_MAX_PULSE_HZ);
+#endif
     add_number(c, "full_steps_per_revolution", FULL_STEPS_PER_REVOLUTION);
     add_number(c, "min_speed_sps", MIN_SPEED_SPS);
 #ifndef MOTOR_BOARD_DRV8847
@@ -569,9 +577,14 @@ static cJSON *capabilities(void) {
     add_number(c, "current_sample_hz", CURRENT_SAMPLE_HZ);
     add_bool(c, "current_stream_supported", true);
     add_bool(c, "pulse_test_supported", true);
+#ifdef MOTOR_BOARD_PD_SENSE
+    add_string(c, "step_note", "Fixed 1/16 hardware microsteps. Selected increments group pulses. "
+               "Silent mode spreads pulse timing inside each planner segment.");
+#else
     add_string(c, "step_note",
                "Fixed 1/16 hardware microsteps. PIO generates evenly spaced physical pulses at up "
                "to 200000 Hz; selected increments group pulses.");
+#endif
     add_string(c, "current_note",
                "Nominal INA240 winding samples; uncalibrated, instantaneous, not supply current.");
 #endif
@@ -589,6 +602,10 @@ static void status(bool compact) {
     else
         null(o, "temperature_c");
     add_bool(o, "motor_enabled", s.enabled);
+#ifdef MOTOR_BOARD_PD_SENSE
+    add_bool(o, "silent_mode", s.silent_mode);
+    add_bool(o, "silent_mode_active", s.silent_active && s.mode != PREPARED);
+#endif
     add_bool(o, "motor_holding", s.mode == STOPPED && s.enabled);
     add_number(o, "stall_sensitivity", settings.stall_sensitivity);
     add_number(o, "stall_score_threshold", 100-settings.stall_sensitivity);
@@ -1072,6 +1089,15 @@ static void command(const char *line) {
         status(false);
     else if (matches(cmd, "start") || matches(cmd, "jog"))
         error = motion_command(c, matches(cmd, "jog"));
+#ifdef MOTOR_BOARD_PD_SENSE
+    else if (matches(cmd, "set_silent_mode")) {
+        cJSON *enabled = cJSON_GetObjectItemCaseSensitive(c, "enabled");
+        if (!cJSON_IsBool(enabled))
+            error = "Provide enabled as a boolean";
+        else if (home.active || restart_at || !motor_set_silent_mode(cJSON_IsTrue(enabled)))
+            error = "Stop and release the motor before changing silent mode";
+    }
+#endif
     else if (matches(cmd, "set_soft_limits")) {
 #if defined(MOTOR_BOARD_DRV8847) || defined(MOTOR_BOARD_A4988)
         error = "Soft limits are unsupported on this board";

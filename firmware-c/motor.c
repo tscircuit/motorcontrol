@@ -9,6 +9,9 @@
 #include "pico/mutex.h"
 #include "pico/stdlib.h"
 #include "stepper.pio.h"
+#ifdef MOTOR_BOARD_PD_SENSE
+#include "boards/nema17-drv8825-1.0.48/silent_timing.h"
+#endif
 #include <math.h>
 
 static PIO pio = pio0;
@@ -18,6 +21,18 @@ static volatile uint32_t counter_value = UINT32_MAX;
 static mutex_t lock;
 static motor_status_t state = {
     .mode = STOPPED, .factor = 1, .direction = 1, .speed = 40, .acceleration = 100};
+#ifdef MOTOR_BOARD_PD_SENSE
+static silent_timing_t silent_timing;
+
+bool motor_set_silent_mode(bool enabled) {
+    mutex_enter_blocking(&lock);
+    bool stopped = state.mode == STOPPED && !state.enabled;
+    if (stopped)
+        state.silent_mode = enabled;
+    mutex_exit(&lock);
+    return stopped;
+}
+#endif
 static profile_t profile;
 static travel_limits_t limits;
 static uint32_t base_count, generated, last_count, measured_count;
@@ -53,6 +68,9 @@ static void pause_locked(void) {
     pio_sm_clear_fifos(pio, step_sm);
     pio_sm_restart(pio, step_sm);
     pio_sm_exec(pio, step_sm, pio_encode_jmp(step_offset));
+#ifdef MOTOR_BOARD_PD_SENSE
+    state.silent_active = false;
+#endif
     state.mode = STOPPED;
     state.profile_speed = 0;
     state.pulse_rate = 0;
@@ -108,6 +126,12 @@ static void begin_locked(double initial, uint32_t target, bool fixed, bool defer
     last_count = measured_count = base_count;
     measured_at = time_us_64();
     int multiplier = 16 / state.factor;
+#ifdef MOTOR_BOARD_PD_SENSE
+    double target_hz = state.speed * multiplier;
+    state.silent_active = state.silent_mode && !test && target_hz >= SILENT_MIN_PULSE_HZ &&
+                          fmax(initial, target_hz) <= SILENT_MAX_PULSE_HZ;
+    silent_timing = (silent_timing_t){.random = 0x92d68ca1u};
+#endif
     profile_init(&profile, state.speed * multiplier, state.acceleration * multiplier, initial,
                  target, fixed);
     fixed_profile = fixed;
@@ -261,10 +285,24 @@ static void core1(void) {
                         ++state.queue_underruns;
                     pio->fdebug = 1u << (PIO_FDEBUG_TXSTALL_LSB + step_sm);
                 }
-                if (pio_sm_get_tx_fifo_level(pio, step_sm) <= 2 &&
+                unsigned fifo_threshold = 2;
+#ifdef MOTOR_BOARD_PD_SENSE
+                if (state.silent_active)
+                    fifo_threshold = 6;
+#endif
+                if (pio_sm_get_tx_fifo_level(pio, step_sm) <= fifo_threshold &&
                     (!state.target_pulses || generated < state.target_pulses)) {
                     uint32_t n, delay;
-                    if (profile_segment(&profile, generated, &n, &delay)) {
+                    bool have_segment;
+#ifdef MOTOR_BOARD_PD_SENSE
+                    if (state.silent_active && silent_timing.remaining) {
+                        n = silent_timing.remaining;
+                        delay = silent_timing.delay;
+                        have_segment = true;
+                    } else
+#endif
+                        have_segment = profile_segment(&profile, generated, &n, &delay);
+                    if (have_segment) {
                         if (state.target_pulses && n > state.target_pulses - generated)
                             n = state.target_pulses - generated;
                         n=travel_budget(limits,state.position_microsteps,state.direction,
@@ -273,7 +311,16 @@ static void core1(void) {
                             if(generated==state.executed_pulses) halt_locked();
                             mutex_exit(&lock); sleep_us(10); continue;
                         }
-                        pio_sm_put(pio, step_sm, delay);
+                        uint32_t actual_delay = delay;
+#ifdef MOTOR_BOARD_PD_SENSE
+                        if (state.silent_active) {
+                            silent_timing.remaining = n;
+                            silent_timing.delay = delay;
+                            actual_delay = silent_next_delay(&silent_timing);
+                            n = 1;
+                        }
+#endif
+                        pio_sm_put(pio, step_sm, actual_delay);
                         pio_sm_put(pio, step_sm, n - 1);
                         generated += n;
                         state.profile_speed =
@@ -306,6 +353,9 @@ void motor_init(void) {
     pio_gpio_init(pio, STEP_PIN);
     pio_sm_config c = stepper_program_get_default_config(step_offset);
     sm_config_set_set_pins(&c, STEP_PIN, 1);
+#ifdef MOTOR_BOARD_PD_SENSE
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+#endif
     sm_config_set_clkdiv(&c, (float)clock_get_hz(clk_sys) / PULSE_CLOCK_HZ);
     pio_sm_init(pio, step_sm, step_offset, &c);
     pio_sm_set_consecutive_pindirs(pio, step_sm, STEP_PIN, 1, true);

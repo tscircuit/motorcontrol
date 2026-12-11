@@ -4,7 +4,7 @@ Native firmware runs directly on the RP2040 using the Raspberry Pi Pico SDK. No 
 
 For NEMA14, use the [dedicated A4988 guide](boards/nema14-a4988/README.md); its fixed supply, pins, 400-step motor and lack of current sensing differ from the defaults below.
 
-For PCB 1.0.48 with POWER_GOOD and INA226, use `-DMOTOR_BOARD=drv8825_pd` and the [PD-sensing guide](boards/nema17-drv8825-1.0.48/README.md). This target reports firmware 1.0.25.
+For PCB 1.0.48 with POWER_GOOD and INA226, use `-DMOTOR_BOARD=drv8825_pd` and the [PD-sensing guide](boards/nema17-drv8825-1.0.48/README.md). This target reports firmware 1.0.26 and offers an optional silent mode.
 
 ## Build and install
 

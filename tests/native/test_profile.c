@@ -1,5 +1,7 @@
 #include "profile.h"
 #include <assert.h>
+#include <stdlib.h>
+#include "boards/nema17-drv8825-1.0.48/silent_timing.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -20,7 +22,27 @@ static void finite_case(double speed, double acceleration, uint32_t count, doubl
     assert(seconds >= p.duration - 1e-9);
     assert(seconds - p.duration < count / (double)PULSE_CLOCK_HZ + 1e-6);
 }
+static void check_silent_segments(void) {
+    const uint32_t periods[] = {625, 834, 2084, 3125, 8000};
+    silent_timing_t timing = {.random = 0x92d68ca1u};
+    for (unsigned p = 0; p < sizeof(periods) / sizeof(periods[0]); ++p) {
+        for (uint32_t count = 1; count <= 64; ++count) {
+            timing.remaining = count;
+            timing.delay = periods[p] - 34;
+            int64_t elapsed = 0;
+            for (uint32_t i = 1; i <= count; ++i) {
+                uint32_t delay = silent_next_delay(&timing);
+                assert(delay >= 16); /* Stock PIO requires at least 50 total clocks. */
+                elapsed += delay + 34 + (i < count ? 4 : 0);
+                assert(llabs(elapsed - (int64_t)i * periods[p]) <= (int64_t)periods[p] * 7 / 16);
+            }
+            assert(elapsed == (int64_t)count * periods[p] && timing.previous_phase == 0);
+        }
+    }
+}
+
 int main(void) {
+    check_silent_segments();
     assert(resolution_factor("quarter") == 4);
     assert(resolution_factor("bad") == 0);
     assert(profile_validate(16000, 40000, 4, 100000));
