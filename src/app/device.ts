@@ -1,11 +1,11 @@
 import { boardInfo, motorVoltage, type BoardInfo } from "./boards";
+import { validKeys, type KeyScheme } from "./keys";
 import type { Ack, Capabilities, PortLike, Telemetry } from "./protocol";
 
 export type ControlMode = "jog" | "step" | "spin";
 
 export interface MotorSettings {
-  /** null until the user picks how to control this motor. */
-  mode: ControlMode | null;
+  mode: ControlMode;
   rpm: number;
   /** Distance of one Step press, in full motor steps. */
   stepAmount: number;
@@ -13,11 +13,33 @@ export interface MotorSettings {
   reverse: boolean;
   /** null = the board's default motor voltage. */
   voltage: number | null;
+  /** Keyboard keys that move this motor. null = on-screen arrows only. */
+  keys: KeyScheme | null;
+  /** The keys were handed out when the motor was added, not chosen by the
+   *  user, so they are swapped if another motor in the list already has them. */
+  keysAuto: boolean;
+  /** Seconds the motor takes to reach the chosen speed. */
+  rampSeconds: number;
+  /** A key of capabilities.resolutions; null = the default (half steps). */
+  resolution: string | null;
+  showCurrents: boolean;
 }
 
 export const defaultSettings: MotorSettings = {
-  mode: null, rpm: 30, stepAmount: 50, hold: false, reverse: false, voltage: null,
+  mode: "jog", rpm: 30, stepAmount: 50, hold: false, reverse: false, voltage: null,
+  keys: null, keysAuto: true, rampSeconds: 0.4, resolution: null, showCurrents: false,
 };
+
+export const rampPresets = [
+  { seconds: 0.2, label: "Quick" },
+  { seconds: 0.4, label: "Standard" },
+  { seconds: 1, label: "Gentle" },
+  { seconds: 2, label: "Slow" },
+  { seconds: 4, label: "Very slow" },
+];
+
+/** Coil current samples, in amps. `b` is null on boards that report one total. */
+export interface CurrentPoint { t: number; a: number; b: number | null }
 
 export type Notify = (kind: "error" | "success" | "info", message: string, key?: string) => void;
 
@@ -37,6 +59,7 @@ export interface UpdateState {
 /** Telemetry arrives every 250 ms; three missed frames means the link is down. */
 export const LIVE_MS = 1500;
 const TEMPERATURE_WINDOW_MS = 180_000;
+export const CURRENT_WINDOW_MS = 30_000;
 
 // Stop reasons that are the expected end of something this page asked for.
 const expectedStops = new Set(["", "Step move complete", "Jog release complete", "Stopped by user", "Motor power off"]);
@@ -71,6 +94,7 @@ export class MotorDevice {
   powering = false;
   settings: MotorSettings = { ...defaultSettings };
   temperatures: { t: number; v: number }[] = [];
+  currents: CurrentPoint[] = [];
 
   private desired = 0;
   private sent: string | null = null;
@@ -100,11 +124,14 @@ export class MotorDevice {
   get driving(): number { return this.desired; }
   get stepping(): boolean { return this.moveActive; }
 
+  /** Step sizes the board offers: name → increments per full step. */
+  get resolutions(): Record<string, number> { return this.caps.resolutions ?? { full: 1, half: 2 }; }
   get resolution(): string {
-    const offered = this.caps.resolutions ?? { full: 1, half: 2 };
+    const offered = this.resolutions, chosen = this.settings.resolution;
+    if (chosen && chosen in offered) return chosen;
     return "half" in offered ? "half" : Object.keys(offered)[0] ?? "full";
   }
-  private get factor(): number { return (this.caps.resolutions ?? { full: 1, half: 2 })[this.resolution] ?? 1; }
+  private get factor(): number { return this.resolutions[this.resolution] ?? 1; }
   get stepsPerRevolution(): number { return this.caps.full_steps_per_revolution ?? 200; }
 
   /** Fastest speed the board accepts, in RPM, for the speed control. */
@@ -195,6 +222,7 @@ export class MotorDevice {
   inherit(previous: MotorDevice): void {
     this.key = previous.key;
     this.temperatures = previous.temperatures;
+    this.currents = previous.currents;
     this.settings = previous.settings;
     this.settingsLoaded = true;
     this.update = previous.update;
@@ -251,6 +279,13 @@ export class MotorDevice {
         while (points.length && points[0]!.t < this.seen - TEMPERATURE_WINDOW_MS) points.shift();
       }
     }
+    // Compact frames omit what didn't change, so only a frame that carries a
+    // reading adds a point.
+    const coils = data.winding_current_a, total = data.current_a;
+    const amps = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+    if (Array.isArray(coils) && amps(coils[0]) && amps(coils[1])) this.currents.push({ t: this.seen, a: coils[0], b: coils[1] });
+    else if (!("winding_current_a" in data) && amps(total) && data.current_available !== false) this.currents.push({ t: this.seen, a: total, b: null });
+    while (this.currents.length && this.currents[0]!.t < this.seen - CURRENT_WINDOW_MS) this.currents.shift();
     this.noticeStop(merged);
     if (!merged.device_id) {
       // Frames sent during a move leave out the identity; ask for a full one.
@@ -351,7 +386,13 @@ export class MotorDevice {
     this.settingsLoaded = true;
     try {
       const saved = JSON.parse(this.host.storage?.getItem(this.storageKey) || "null");
-      if (saved && typeof saved === "object") this.settings = { ...defaultSettings, ...saved };
+      if (!saved || typeof saved !== "object") return;
+      // Keys handed out before the identity arrived survive a save without any.
+      const s: MotorSettings = { ...defaultSettings, keys: this.settings.keys, keysAuto: this.settings.keysAuto, ...saved };
+      if (!["jog", "step", "spin"].includes(s.mode)) s.mode = defaultSettings.mode;
+      if (!(s.rampSeconds > 0)) s.rampSeconds = defaultSettings.rampSeconds;
+      s.keys = validKeys(s.keys);
+      this.settings = s;
     } catch { /* unreadable storage keeps the defaults */ }
   }
 
@@ -385,12 +426,25 @@ export class MotorDevice {
     return Math.max(floor, Math.min(wanted, typeof c.max_speed_sps === "number" ? c.max_speed_sps : Infinity));
   }
 
-  private ramp(speed: number): Record<string, number> {
+  /** Boards with the fixed 400 ms profile use it for the standard ramp; any
+   *  other ramp time is sent as an acceleration, within the board's limits. */
+  private ramp(speed: number, seconds = this.settings.rampSeconds): Record<string, number> {
     const c = this.caps;
-    if (c.fixed_ramp_ms === 400) return { ramp_ms: 400 };
+    if (c.fixed_ramp_ms === 400 && (seconds === 0.4 || !c.acceleration_supported)) return { ramp_ms: 400 };
     if (!c.acceleration_supported) return {};
-    const wanted = speed / 0.4;
+    const wanted = speed / seconds;
     return { acceleration_sps2: Math.max(c.min_acceleration_sps2 ?? 10, Math.min(wanted, c.max_acceleration_sps2 ?? 1000)) };
+  }
+
+  /** The ramp time can be changed on this board. */
+  get rampAdjustable(): boolean { return this.caps.acceleration_supported === true; }
+
+  /** Seconds the board will really take to reach the chosen speed with a ramp
+   *  setting; null when this firmware doesn't ramp at all. */
+  rampActual(seconds = this.settings.rampSeconds): number | null {
+    const speed = this.speedSps(), fields = this.ramp(speed, seconds);
+    if (fields.ramp_ms) return fields.ramp_ms / 1000;
+    return fields.acceleration_sps2 ? speed / fields.acceleration_sps2 : null;
   }
 
   private motionFields(direction: number): Record<string, unknown> {

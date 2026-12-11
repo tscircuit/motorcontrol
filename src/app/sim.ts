@@ -103,7 +103,17 @@ export class SimPort implements PortLike {
   }
 
   private get factor(): number { return { full: 1, half: 2, quarter: 4, eighth: 8, sixteenth: 16 }[this.resolution] ?? 1; }
-  private get powerReady(): boolean { return this.voltage > 5 && !this.powerFault && Date.now() >= this.powerAt; }
+  /** Two-phase drive: the coil currents are a quarter turn apart and one
+   *  full step advances both by 90 electrical degrees. */
+  private windings(): [number, number] {
+    const peak = this.enabled ? (this.options.frame === "nema23" ? 2 : 0.8) : 0;
+    const angle = (this.position * Math.PI) / 2;
+    const round = (value: number) => Math.round(value * 1000) / 1000 + 0;
+    return [round(peak * Math.cos(angle)), round(peak * Math.sin(angle))];
+  }
+  // A supply that can't deliver is never ready, including the instant between
+  // the settle time and the tick that records the fault.
+  private get powerReady(): boolean { return this.voltage > 5 && !this.powerFault && !this.options.nopd && Date.now() >= this.powerAt; }
 
   private halt(reason: string): void {
     this.mode = "stopped";
@@ -175,13 +185,15 @@ export class SimPort implements PortLike {
       else if (this.temperature >= 75) error = "Thermal shutdown";
       else if (!(Number(c.speed_sps) > 0) || ![1, -1].includes(c.direction)) error = "Invalid motion request";
       else if (cmd === "jog" && this.mode === "steps") error = "Finish the step move first";
+      else if (c.ramp_ms !== undefined && c.ramp_ms !== 400) error = "Ramp duration is fixed at 400 ms";
+      else if (c.ramp_ms === undefined && !(c.acceleration_sps2 >= 10 && c.acceleration_sps2 <= 1000)) error = "Acceleration must be 10-1000";
       else {
         this.lastHeartbeat = Date.now();
         this.resolution = c.resolution;
         this.enabled = true;
         this.holding = false;
         this.stopReason = "";
-        this.acceleration = Math.max(10, speed() / 0.4);
+        this.acceleration = Math.max(0.5, (c.ramp_ms ? Number(c.speed_sps) / 0.4 : Number(c.acceleration_sps2)) / this.factor);
         this.target = c.direction * speed();
         this.holdAfter = c.hold_position === true;
         if (cmd === "start" && c.mode === "steps") {
@@ -242,6 +254,9 @@ export class SimPort implements PortLike {
       stop_reason: this.stopReason, step_resolution: this.resolution,
       position_full_steps: Math.round(this.position * 16) / 16,
       profile_speed_sps: Math.abs(this.speed) * this.factor,
+      acceleration_sps2: Math.round(this.acceleration * this.factor * 100) / 100,
+      winding_current_a: this.windings(), current_a: Math.hypot(...this.windings()), current_available: true,
+      led_color: this.powerFault ? (Math.floor(Date.now() / 250) % 2 ? "red" : "off") : this.mode === "stopped" ? "green" : "blue",
       pd_voltage_requested: this.voltage, pd_request_sent: this.voltage > 5, motor_power_ready: this.powerReady,
       power_state: this.powerFault ? "Power fault: request voltage again after correcting the fault"
         : this.powerReady ? "Motor power ready" : this.voltage > 5 ? "Requesting motor voltage" : "Motor rail off",
@@ -250,6 +265,7 @@ export class SimPort implements PortLike {
         resolutions: { full: 1, half: 2, quarter: 4, eighth: 8, sixteenth: 16 },
         full_steps_per_revolution: 200, min_speed_sps: 0.01, max_speed_sps: null, max_steps: 100000,
         start_below_c: 60, shutdown_c: 75, heartbeat_timeout_ms: 1500, fixed_ramp_ms: 400,
+        acceleration_supported: true, min_acceleration_sps2: 10, max_acceleration_sps2: 1000,
         jog_update_supported: true, deceleration_supported: true, hold_position_supported: true,
         pd_voltages: nema23 ? [5, 9, 12, 15, 20, 28] : [5, 9, 12, 15, 20],
         pd_settle_ms: nema23 ? 0 : 2000,

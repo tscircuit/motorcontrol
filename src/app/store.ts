@@ -1,9 +1,11 @@
 import type { Family } from "./boards";
 import { MotorDevice, type DeviceHost, type Notify } from "./device";
 import { firmwareState, sha256Hex, type Manifest } from "./firmware";
+import { isPresetKeys, keysId, nextKeys, rememberKeys, validKeys, type KeyScheme } from "./keys";
 import type { PortLike, SerialLike } from "./protocol";
 
 const RP2040_VENDOR = 0x2e8a;
+const CUSTOM_KEYS = "motorcontrol:custom-keys";
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** The slice of the File System Access API used to copy a UF2 to RPI-RP2. */
@@ -42,8 +44,8 @@ export interface StoreOptions {
 
 export class MotorStore {
   devices: MotorDevice[] = [];
-  /** The motor the keyboard arrows control. */
-  activeKey: string | null = null;
+  /** The last few custom key schemes, newest first, offered to every motor. */
+  savedKeys: KeyScheme[] = [];
   manifest: Manifest | null = null;
   busy = false;
   version = 0;
@@ -62,6 +64,11 @@ export class MotorStore {
       now: options.now ?? (() => Date.now()),
       storage: options.storage ?? null,
     };
+    try {
+      const saved: unknown = JSON.parse(options.storage?.getItem(CUSTOM_KEYS) || "[]");
+      if (Array.isArray(saved))
+        for (const scheme of saved.map(validKeys).reverse()) if (scheme) this.savedKeys = rememberKeys(this.savedKeys, scheme);
+    } catch { /* unreadable storage: no saved schemes */ }
     for (const source of [options.serial, options.simulator]) {
       source?.addEventListener?.("disconnect", (event) => {
         const port = ((event as Event & { port?: PortLike }).port ?? event.target) as PortLike;
@@ -97,18 +104,38 @@ export class MotorStore {
   }
 
   get desktop(): DesktopUpdater | null { return this.options.desktop ?? null; }
-  get active(): MotorDevice | null {
-    return this.devices.find((d) => d.key === this.activeKey) ?? this.devices[0] ?? null;
-  }
-  setActive(device: MotorDevice): void {
-    if (this.activeKey === device.key) return;
-    this.activeKey = device.key;
-    this.changed();
-  }
   get anyOutdated(): boolean {
     return this.devices.some((d) => d.last && !d.lost && !d.simulated && firmwareState(d.last, this.manifest).outdated);
   }
   get canSimulate(): boolean { return !!this.options.simulator; }
+
+  // ── keyboard keys ─────────────────────────────────────────────────────
+
+  /** The user picked keys for a motor. A custom pair is remembered. */
+  setKeys(device: MotorDevice, keys: KeyScheme): void {
+    const scheme = validKeys(keys);
+    if (!scheme) return;
+    if (!isPresetKeys(scheme)) {
+      this.savedKeys = rememberKeys(this.savedKeys, scheme);
+      try { this.options.storage?.setItem(CUSTOM_KEYS, JSON.stringify(this.savedKeys)); } catch { /* private mode */ }
+    }
+    device.updateSettings({ keys: scheme, keysAuto: false });
+  }
+
+  /** Other motors in the list that answer to the same keys. */
+  sharingKeys(device: MotorDevice, keys: KeyScheme): MotorDevice[] {
+    return this.devices.filter((d) => d !== device && d.settings.keys && keysId(d.settings.keys) === keysId(keys));
+  }
+
+  /** A newly listed motor takes the first scheme nobody else has. Keys the
+   *  user chose are kept, even when shared; keys handed out earlier are
+   *  swapped if another motor took them in the meantime. */
+  private assignKeys(device: MotorDevice): void {
+    const { keys, keysAuto } = device.settings;
+    if (!keysAuto || (keys && !this.sharingKeys(device, keys).length)) return;
+    const used = this.devices.flatMap((d) => (d !== device && d.settings.keys ? [d.settings.keys] : []));
+    device.updateSettings({ keys: nextKeys(used, this.savedKeys), keysAuto: true });
+  }
 
   // ── finding motors ────────────────────────────────────────────────────
 
@@ -207,7 +234,7 @@ export class MotorStore {
         this.devices = this.devices.map((d) => (d === previous ? device : d));
       } else {
         this.devices = [...this.devices, device];
-        if (!this.activeKey) this.activeKey = device.key;
+        this.assignKeys(device);
       }
       void device.send("status").catch(() => {});
       this.changed();
@@ -221,7 +248,6 @@ export class MotorStore {
     if (device.port) await device.stop().catch(() => {});
     await device.close();
     this.devices = this.devices.filter((d) => d !== device);
-    if (this.activeKey === device.key) this.activeKey = this.devices[0]?.key ?? null;
     this.changed();
   }
 
