@@ -1,9 +1,9 @@
 {
   "rp2040_drv8825_pd": {
     "file": "motorcontrol-drv8825-pd.uf2",
-    "version": "1.0.25",
-    "build": "372474fc33468906",
-    "sha256": "bc52b48608ced25af34f5d23351e569186e6dd0ead76761eafd9773ff88b1460"
+    "version": "1.0.26",
+    "build": "5f82dc2cba60d2df",
+    "sha256": "3eb6a8c0ca39cc005f2703168a3b2fedf35559a4d8cad0037bed0049031df3fc"
   },
   "rp2040_drv8825": {
     "file": "motorcontrol-drv8825.uf2",

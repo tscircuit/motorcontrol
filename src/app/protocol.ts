@@ -16,6 +16,9 @@ export interface Capabilities {
   jog_update_supported?: boolean;
   deceleration_supported?: boolean;
   hold_position_supported?: boolean;
+  silent_mode_supported?: boolean;
+  silent_mode_min_pulse_hz?: number;
+  silent_mode_max_pulse_hz?: number;
   pd_voltages?: number[];
   pd_settle_ms?: number;
   power_arm_required?: boolean;
@@ -44,6 +47,8 @@ export interface Telemetry {
   stall_suspected?: boolean;
   motor_enabled?: boolean;
   motor_holding?: boolean;
+  silent_mode?: boolean;
+  silent_mode_active?: boolean;
   motion_mode?: string;
   stop_reason?: string;
   position_full_steps?: number;

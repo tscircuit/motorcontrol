@@ -84,6 +84,19 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
             <p className="menuHint">Requested from the USB-C supply when you first move the motor.</p>
           </>
         ) : null}
+        {device.caps.silent_mode_supported && (
+          <>
+            <label className="menuCheck">
+              <input type="checkbox" checked={device.last?.silent_mode === true}
+                disabled={!usable || device.powering || device.last?.motion_mode !== "stopped" || device.last?.motor_enabled}
+                onChange={(event) => void device.setSilentMode(event.target.checked)} />
+              Silent mode
+            </label>
+            <p className="menuHint">
+              Reduces tonal whine from {Math.round((device.caps.silent_mode_min_pulse_hz ?? 3200) * 60 / (16 * device.stepsPerRevolution))}–{Math.round((device.caps.silent_mode_max_pulse_hz ?? 16000) * 60 / (16 * device.stepsPerRevolution))} RPM. Resets on restart.
+            </p>
+          </>
+        )}
         <label className="menuCheck">
           <input type="checkbox" checked={device.settings.reverse} onChange={(event) => device.updateSettings({ reverse: event.target.checked })} />
           Reverse direction

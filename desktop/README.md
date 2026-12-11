@@ -14,7 +14,7 @@ The updater matches the running native NEMA17 firmware profile. It cannot identi
 | --- | --- |
 | rp2040_drv8825 | PCB 1.0.42, native.yml artifact 14400250000 at b561ae0 |
 | rp2040_drv8847 | Older NEMA17, native.yml artifact 14399773851 at b561ae0 |
-| rp2040_drv8825_pd | DRV8825 with PD sensing, 1.0.25 UF2 with idle holding from [the firmware source](https://github.com/tscircuit/motorcontrol/commit/67b3717b1e5e2b25ab9a6768f9b75c454d69f589) |
+| rp2040_drv8825_pd | DRV8825 with PD sensing, 1.0.26 UF2 with idle holding and silent mode from [the firmware source](https://github.com/tscircuit/motorcontrol/commit/f220e27ab7f96ef5096b3c51ebe7a694485736e5) |
 
 The exact source commits, hashes and expected build IDs are in [images/manifest.json](images/manifest.json). When refreshing an image, update the manifest and run the tests. A newer running version is protected against downgrade. The application icon and wordmark come from [tscircuit/design](https://github.com/tscircuit/design/tree/4ec8d68a5a13c182842fd61ece1686e178d7ad20/ts-logo).
 

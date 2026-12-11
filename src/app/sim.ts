@@ -42,6 +42,7 @@ export class SimPort implements PortLike {
   private mode: "stopped" | "continuous" | "braking" | "steps" = "stopped";
   private enabled = false;
   private holding = false;
+  private silentMode = false;
   private holdAfter = false;
   private resolution = "half";
   private stopReason = "";
@@ -53,7 +54,7 @@ export class SimPort implements PortLike {
   private lastTick = 0;
 
   constructor(readonly options: SimOptions, private host: SimSerial) {
-    this.version = options.old ? "1.0.12" : current[options.frame];
+    this.version = options.old ? "1.0.12" : this.supportsSilentMode ? "1.0.26" : current[options.frame];
     this.temperature = options.hot ? 63 : 27 + Math.random() * 2;
   }
 
@@ -103,7 +104,8 @@ export class SimPort implements PortLike {
   }
 
   private get factor(): number { return { full: 1, half: 2, quarter: 4, eighth: 8, sixteenth: 16 }[this.resolution] ?? 1; }
-  private get powerReady(): boolean { return this.voltage > 5 && !this.powerFault && Date.now() >= this.powerAt; }
+  private get powerReady(): boolean { return this.voltage > 5 && !this.options.nopd && !this.powerFault && Date.now() >= this.powerAt; }
+  private get supportsSilentMode(): boolean { return this.options.frame === "nema17" && this.options.sense === true && !this.options.old; }
 
   private halt(reason: string): void {
     this.mode = "stopped";
@@ -200,6 +202,10 @@ export class SimPort implements PortLike {
         this.target = 0;
         this.holdAfter = c.hold_position === true;
       }
+    } else if (cmd === "set_silent_mode" && this.supportsSilentMode) {
+      if (this.mode !== "stopped" || this.enabled) error = "Stop and release the motor before changing silent mode";
+      else if (typeof c.enabled !== "boolean") error = "Provide enabled as a boolean";
+      else this.silentMode = c.enabled;
     } else if (cmd === "set_pd_voltage") {
       if (moving || this.holding) error = "Stop motor before changing voltage";
       else if (![5, 9, 12, 15, 20, 28].includes(c.voltage)) error = "Invalid voltage";
@@ -222,6 +228,7 @@ export class SimPort implements PortLike {
   /** Reset: the port disappears, then enumerates again. */
   restart(): void {
     this.voltage = 5;
+    this.silentMode = false;
     this.position = 0;
     this.halt("");
     this.drop();
@@ -233,12 +240,14 @@ export class SimPort implements PortLike {
     this.emit({
       type: "telemetry", protocol: 3,
       board: nema23 ? "RP2040 / NEMA23 WAGO Rev N / DRV8462" : "RP2040 / DRV8825 / RGB",
-      board_id: nema23 ? "rp2040_drv8462_nema23" : "rp2040_drv8825",
+      board_id: nema23 ? "rp2040_drv8462_nema23" : o.sense ? "rp2040_drv8825_pd" : "rp2040_drv8825",
       device_id: o.serial, device_name: o.name, usb_name_supported: true,
       firmware: "native-c-pio", firmware_version: this.version, firmware_build: "51mu1a7ed0000000",
       temperature_c: Math.round(this.temperature * 10) / 10, sensor_error: null, thermal_alert: false,
       driver_fault_asserted: false, restarting: false,
       motor_enabled: this.enabled, motor_holding: this.holding, motion_mode: this.mode === "steps" ? "steps" : this.mode,
+      ...(this.supportsSilentMode ? { silent_mode: this.silentMode, silent_mode_active: this.silentMode &&
+        this.mode !== "stopped" && Math.abs(this.speed) * 16 >= 3200 && Math.abs(this.speed) * 16 <= 16000 } : {}),
       stop_reason: this.stopReason, step_resolution: this.resolution,
       position_full_steps: Math.round(this.position * 16) / 16,
       profile_speed_sps: Math.abs(this.speed) * this.factor,
@@ -253,6 +262,8 @@ export class SimPort implements PortLike {
         jog_update_supported: true, deceleration_supported: true, hold_position_supported: true,
         pd_voltages: nema23 ? [5, 9, 12, 15, 20, 28] : [5, 9, 12, 15, 20],
         pd_settle_ms: nema23 ? 0 : 2000,
+        ...(this.supportsSilentMode ? { silent_mode_supported: true, silent_mode_min_pulse_hz: 3200,
+          silent_mode_max_pulse_hz: 16000 } : {}),
       },
       ...(o.sense ? {
         power_state: undefined,
