@@ -9,6 +9,9 @@ typedef struct {
     int direction, factor;
     double speed, acceleration, profile_speed, pulse_rate;
     bool enabled;
+#ifdef MOTOR_BOARD_PD_SENSE
+    bool silent_mode, silent_active;
+#endif
     uint32_t queue_underruns;
     uint64_t executed_pulses;
     uint32_t target_pulses, elapsed_us;
@@ -17,6 +20,9 @@ typedef struct {
 #ifndef MOTOR_BOARD_DRV8847
 bool motor_set_travel_limits(bool enabled, int64_t min, int64_t max);
 bool motor_set_position(int64_t position);
+#endif
+#ifdef MOTOR_BOARD_PD_SENSE
+bool motor_set_silent_mode(bool enabled);
 #endif
 void motor_init(void);
 void motor_stop(void);

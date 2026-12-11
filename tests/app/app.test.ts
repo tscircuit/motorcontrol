@@ -264,3 +264,25 @@ test("a PD-sensing board that never gets its voltage is reported once it says so
   assert.equal(device().last!.motor_enabled, false);
   await stop();
 });
+
+test("the silent mode switch changes step timing without changing the selected supply", async () => {
+  const { device, stop } = await connect("nema17:sense");
+  try {
+    const motor = device();
+    assert.equal(motor.caps.silent_mode_supported, true);
+    assert.equal(motor.last!.silent_mode, false);
+    await motor.setSilentMode(true);
+    assert.equal(motor.last!.silent_mode, true);
+    assert.equal(motor.last!.pd_voltage_requested, 5);
+    motor.updateSettings({ mode: "spin", rpm: 90 });
+    motor.arrowDown(1);
+    await until(() => motor.last!.silent_mode_active === true);
+    await motor.stop();
+    assert.equal(motor.last!.silent_mode_active, false);
+    assert.equal(motor.last!.pd_voltage_requested, 9);
+    await motor.setSilentMode(false);
+    assert.equal(motor.last!.silent_mode, false);
+  } finally {
+    await stop();
+  }
+});

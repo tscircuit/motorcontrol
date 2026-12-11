@@ -545,6 +545,14 @@ export class MotorDevice {
 
   // ── other board actions ───────────────────────────────────────────────
 
+  async setSilentMode(enabled: boolean): Promise<void> {
+    if (!this.live || !this.caps.silent_mode_supported) return;
+    try {
+      await this.send("set_silent_mode", { enabled });
+      await this.send("status");
+    } catch (error) { this.fail((error as Error).message); }
+  }
+
   async beep(): Promise<void> {
     try { await this.send("beep"); } catch (error) { this.fail((error as Error).message); }
   }

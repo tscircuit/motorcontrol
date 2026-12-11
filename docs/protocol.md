@@ -232,3 +232,7 @@ On the gantry page, Set minimum here / Set maximum here immediately apply the
 current axis position. Setting the first end leaves the opposite custom end
 open; setting the second end preserves the first. Existing homed bounds still
 apply. Stop both axes before capturing either position.
+
+### DRV8825-PD silent mode
+
+Firmware 1.0.26 accepts `{"cmd":"set_silent_mode","enabled":true}` or `false` while stopped with the coils released. It defaults to off after each reboot. Read `capabilities.silent_mode_supported` before sending the command. The two limits `silent_mode_min_pulse_hz` and `silent_mode_max_pulse_hz` in capabilities describe the supported range in physical microsteps per second. Telemetry reports `silent_mode` and `silent_mode_active` on both compact and full frames. The selected supply voltage and motion command units apply in either mode.

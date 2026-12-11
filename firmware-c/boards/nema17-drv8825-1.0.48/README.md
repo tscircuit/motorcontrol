@@ -1,6 +1,6 @@
 # NEMA17 DRV8825 with PD sensing
 
-Build with `-DMOTOR_BOARD=drv8825_pd`. Firmware 1.0.25 targets PCB 1.0.48
+Build with `-DMOTOR_BOARD=drv8825_pd`. Firmware 1.0.26 targets PCB 1.0.48
 (and 1.0.47 with the same populated sensing circuits). Board ID is
 `rp2040_drv8825_pd`. The existing `drv8825` target supports PCB 1.0.42.
 
@@ -41,6 +41,18 @@ keeps it quiet. Recovery silences any active tone.
 Temperature alarms have priority. `pd_alarm_active` reports the notification
 window and `pd_fault_kind` reports `none`, `disconnected`, or `negotiation`.
 At the default 5 V setting the PD alarms remain silent.
+
+## Silent mode
+
+Open the motor card’s settings and select **Silent mode** while the motor is stopped and its coils are released. The setting applies to this power session. The serial equivalent is `{"cmd":"set_silent_mode","enabled":true}`. Send `false` to return to normal timing.
+
+The RP2040 shifts individual microsteps up to 7/16 of a nominal interval on either side of their planned time. Each group closes on its original deadline. This spreads the sound of periodic STEP edges while preserving the number of pulses, average speed, acceleration profile and selected motor supply. The existing 1/16 indexer, bridge enable and current-reference wiring are used in both modes.
+
+The timing applies to motion requested at 3,200–16,000 hardware pulses/s, or 60–300 RPM with a 200-step motor. The ordinary pulse schedule handles other speeds, pulse diagnostics and the calibrated low-speed stall-homing range. Holding uses the usual final coil phase. Telemetry reports the session setting in `silent_mode` and its use on the current move in `silent_mode_active`.
+
+### Choosing a supply voltage
+
+Select **Motor voltage** separately in the motor card settings. On the bench motor, changing from 15 V to 12 V with Silent mode enabled reduced 4–16 kHz microphone energy by another 0.9 dB at 90 RPM and 4.6 dB at 225 RPM. At 225 RPM the measured winding-current vector was 0.85 A RMS at 15 V, 0.82 A at 12 V and 0.59 A at 9 V. Testing covered one forward and one reverse pass per setting. Available torque under load still needs measurement. [Spectrum](../../../docs/drv8825-pd/silent-mode-spectrum.png) · [Measured levels](../../../docs/drv8825-pd/silent-mode-levels.csv)
 
 Circuit references:
 - https://imrishabh18--rp2040-motor-controller-v1-0-48.tscircuit.app/engineering/pd-power-good.md

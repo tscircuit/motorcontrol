@@ -158,6 +158,14 @@ bool motor_set_travel_limits(bool enabled, int64_t min, int64_t max) {
 bool motor_set_position(int64_t p) { fake_motor.position_microsteps=p; return true; }
 #endif
 void motor_init(void) {}
+#ifdef MOTOR_BOARD_PD_SENSE
+bool motor_set_silent_mode(bool enabled) {
+    if (fake_motor.mode != STOPPED || fake_motor.enabled)
+        return false;
+    fake_motor.silent_mode = enabled;
+    return true;
+}
+#endif
 void motor_stop(void) {
     fake_motor.mode = STOPPED;
     fake_motor.enabled = false;
