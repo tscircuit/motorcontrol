@@ -2,6 +2,7 @@ import { SiteHeader } from "./site-header";
 import {
   nema14EnclosureCatalog,
   nema17SingleShellCatalog,
+  nema17ThinRoofCatalog,
   nema23EnclosureCatalog,
 } from "./enclosure-catalog";
 import type { EnclosurePart } from "./enclosure-catalog";
@@ -30,9 +31,11 @@ function EnclosurePartRow({
         <a className={linkClass} href={root + part.stl} download>
           STL · {part.title}
         </a>
-        <a className={linkClass} href={root + part.step} download>
-          STEP · {part.title}
-        </a>
+        {part.step && (
+          <a className={linkClass} href={root + part.step} download>
+            STEP · {part.title}
+          </a>
+        )}
         <button
           type="button"
           className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm hover:bg-slate-50"
@@ -99,6 +102,30 @@ function Nema17SingleShellSection() {
           Native CadQuery source and fit notes
         </a>
       </p>
+    </section>
+  );
+}
+
+function Nema17ThinRoofSection() {
+  const catalog = nema17ThinRoofCatalog;
+  return (
+    <section aria-labelledby="nema17-thin-roof-heading" className="mt-5">
+      <h2 id="nema17-thin-roof-heading" className="text-2xl font-semibold tracking-tight">
+        NEMA17 thin-roof covers
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        PCB v{catalog.board_revision} · {catalog.mounting_pitch_mm} mm bolt pitch · Fit-test draft
+      </p>
+      <p className="mt-3 text-sm text-slate-600">
+        Both covers follow the PCB’s 45° corners and have a continuous roof over the LEDs for clear polycarbonate.
+        Print with the flat outer face on the bed.
+      </p>
+      <ul aria-label="NEMA17 thin-roof covers" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        {catalog.parts.map((part) => (
+          <EnclosurePartRow key={part.id} part={part} root="assets/nema17-thin-roof/" idPrefix="nema17-thin-roof"
+            dimensions={`${catalog.footprint_mm.join(" × ")} × ${part.height_mm} mm.`} />
+        ))}
+      </ul>
     </section>
   );
 }
@@ -305,6 +332,7 @@ export function AssetsPage() {
             Download printable motor spacers and controller enclosures.
           </p>
           <Nema17SingleShellSection />
+          <Nema17ThinRoofSection />
           <Nema14EnclosureSection />
           <Nema23EnclosureSection />
           <SpacerSection />

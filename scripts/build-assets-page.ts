@@ -10,7 +10,9 @@ import { enclosureCatalogs } from "../src/enclosure-catalog";
 async function main(): Promise<void> {
   for (const [directory, catalog] of Object.entries(enclosureCatalogs)) {
     const root = `dist/assets/${directory}`;
-    const downloads = catalog.parts.flatMap((part) => [part.stl, part.step]);
+    const downloads = catalog.parts.flatMap((part) =>
+      part.step ? [part.stl, part.step] : [part.stl],
+    );
     if (catalog.assembly_step) downloads.push(catalog.assembly_step);
     if (catalog.print_plate) downloads.push(catalog.print_plate);
     for (const filename of downloads) {
