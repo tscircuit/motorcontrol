@@ -1,8 +1,8 @@
 export type EnclosurePart = {
-  id: "top" | "bottom";
+  id: "top" | "bottom" | "plain" | "grid";
   title: string;
   stl: string;
-  step: string;
+  step?: string;
   notes: string;
   height_mm: number;
   footprint_mm?: readonly [number, number];
@@ -97,6 +97,36 @@ export const nema17SingleShellCatalog: EnclosureCatalog = {
   },
 };
 
+export const nema17ThinRoofCatalog: EnclosureCatalog = {
+  revision: "r1",
+  status: "Fit-test draft. Physical fit unverified.",
+  board_revision: "1.0.58",
+  footprint_mm: [42, 42],
+  mounting_pitch_mm: 31,
+  parts: [
+    {
+      id: "plain",
+      title: "Plain cover",
+      stl: "NEMA17-PCB-chamfer-0.54mm-roof-plain.stl",
+      notes: "Smooth underside with a 0.54 mm roof.",
+      height_mm: 9.3,
+    },
+    {
+      id: "grid",
+      title: "Grid-reinforced cover",
+      stl: "NEMA17-PCB-chamfer-0.54mm-roof-grid.stl",
+      notes: "The 0.54 mm roof has diagonal ribs 0.60 mm wide and 2.16 mm deep, with 8 mm square openings.",
+      height_mm: 9.3,
+    },
+  ],
+  sha256: {
+    "NEMA17-PCB-chamfer-0.54mm-roof-plain.stl":
+      "99938ba5f92fd8e77912ac8d7dc52e7fc86c2aba19ffddb2cd41023787a690af",
+    "NEMA17-PCB-chamfer-0.54mm-roof-grid.stl":
+      "89b9e5c94df11c803225e5bbc50f5b671041cb7cde2f837f469b406b06adc7ba",
+  },
+};
+
 export const nema23EnclosureCatalog: EnclosureCatalog<readonly [number, number]> = {
   revision: "r2",
   status: "Fit-test draft. Physical fit unverified.",
@@ -138,6 +168,7 @@ export const nema23EnclosureCatalog: EnclosureCatalog<readonly [number, number]>
 
 export const enclosureCatalogs = {
   "nema17-single-shell": nema17SingleShellCatalog,
+  "nema17-thin-roof": nema17ThinRoofCatalog,
   "nema14-enclosure": nema14EnclosureCatalog,
   "nema23-enclosure": nema23EnclosureCatalog,
 };
