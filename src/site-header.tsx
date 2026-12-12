@@ -15,6 +15,9 @@ const resources = [
   ["https://github.com/tscircuit/motorcontrol", "Source on GitHub"],
 ];
 
+/** The setup walkthrough: plug in, connect, more motors, arrow keys. */
+export const howToVideo = "https://www.youtube.com/watch?v=YNoK7rbiVIM";
+
 export interface SiteHeaderProps {
   page: string;
   /** In the Motors app, page changes happen in place so motors stay connected. */
@@ -40,6 +43,12 @@ export function SiteHeader({ page, onNavigate, firmwareAlert }: SiteHeaderProps)
             {firmwareAlert ? <span className="navAlert" title="A firmware update is available">!</span> : null}
           </a>
           <a href="assets.html" aria-current={current("assets.html")}>Printable parts</a>
+          <a href={howToVideo} target="_blank" rel="noopener noreferrer">
+            <span className="navIconLabel">Instructions</span>
+            <svg className="navIcon" viewBox="0 0 20 20" aria-hidden="true">
+              <rect x="2" y="4" width="16" height="12" rx="3" /><path className="navIconPlay" d="m8.5 7.5 4 2.5-4 2.5z" />
+            </svg>
+          </a>
           <details className="navGroup" name="motorcontrol-navigation">
             <summary>More</summary>
             <div className="navList">

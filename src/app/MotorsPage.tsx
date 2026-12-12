@@ -2,6 +2,7 @@ import { useEffect, type MouseEvent } from "react";
 import type { MotorDevice } from "./device";
 import { keyDirection } from "./keys";
 import { MotorCard } from "./MotorCard";
+import { howToVideo } from "../site-header";
 import { MotorPreview } from "./MotorPreview";
 import type { MotorStore } from "./store";
 
@@ -106,6 +107,25 @@ function AddButtons({ store, large }: { store: MotorStore; large: boolean }) {
   );
 }
 
+/** Shown while no motor is connected: the setup video, one click away. */
+function HowToVideo() {
+  return (
+    <a className="howTo" href={howToVideo} target="_blank" rel="noopener noreferrer">
+      <span className="howToThumb">
+        <img src="assets/howto-video.jpg" width="960" height="540" alt="" loading="lazy" />
+        <span className="howToPlay" aria-hidden="true">
+          <svg viewBox="0 0 20 20"><path d="m7 4.5 9 5.5-9 5.5z" /></svg>
+        </span>
+      </span>
+      <span className="howToText">
+        <strong>Watch the setup video</strong>
+        <span>Plug in, connect, add more motors and set the arrow keys, in under a minute.</span>
+        <em>Watch on YouTube</em>
+      </span>
+    </a>
+  );
+}
+
 export function MotorsPage({ store, onNavigate }: { store: MotorStore; onNavigate(event: MouseEvent<HTMLAnchorElement>, href: string): void }) {
   useKeyboard(store);
   const devices = store.devices;
@@ -120,6 +140,7 @@ export function MotorsPage({ store, onNavigate }: { store: MotorStore; onNavigat
             <strong>Simulated Motor</strong> · no hardware, try the controls
           </button>
         ) : null}
+        <HowToVideo />
         {store.supported ? (
           <p className="footnote">
             Motor power goes into the <strong>PWR</strong> port. It switches on by itself the first time you move the motor.
