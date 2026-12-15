@@ -1,0 +1,8 @@
+cadquery==2.7.0
+trimesh==5.2.5
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+lxml==6.2.1
+mapbox-earcut==2.1.0
+networkx==3.7

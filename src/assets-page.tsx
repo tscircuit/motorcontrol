@@ -1,6 +1,7 @@
 import { SiteHeader } from "./site-header";
 import {
   nema14EnclosureCatalog,
+  nema8EnclosureCatalog,
   nema17SingleShellCatalog,
   nema17ThinRoofCatalog,
   nema23EnclosureCatalog,
@@ -60,6 +61,53 @@ function EnclosurePartRow({
         </p>
       </div>
     </li>
+  );
+}
+
+function Nema8EnclosureSection() {
+  const catalog = nema8EnclosureCatalog;
+  const root = "assets/nema8-enclosure/";
+  return (
+    <section aria-labelledby="nema8-enclosure-heading" className="mt-5">
+      <h2 id="nema8-enclosure-heading" className="text-2xl font-semibold tracking-tight">
+        NEMA8 dual-USB-C controller enclosure
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        {catalog.footprint_mm.join(" × ")} mm · PCB v{catalog.board_revision} · Fit-test draft
+      </p>
+      <p className="mt-3 text-sm text-slate-600">
+        A flat cover with a solid roof over the RGB LED, two top-entry USB-C ports,
+        a motor plug opening and BOOT access. Four M1.4 × 5 mm screws and four
+        brass inserts join the cover to a carrier with a 4 mm motor skirt and horizontal grip bands.
+      </p>
+      <p className="mt-3 text-sm text-slate-600">
+        Measure the motor across the two grip faces before choosing a carrier.
+        Check both USB plugs with the fit gauge. The flush cover has no extra seating
+        depth. Choose the lower cover if a grip prevents full insertion.
+        Printed retention and cable fit still need a physical check.
+      </p>
+      <p className="mt-3 flex flex-wrap gap-3 text-sm">
+        <a className={linkClass} href={root + catalog.print_plate} download>
+          Cover and 20.30 mm carrier (3MF)
+        </a>
+        {catalog.additional_print_plates?.map((plate) => (
+          <a key={plate.file} className={linkClass} href={root + plate.file} download>
+            {plate.title} (3MF)
+          </a>
+        ))}
+      </p>
+      <ul aria-label="NEMA8 enclosure parts" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        {catalog.parts.map((part) => (
+          <EnclosurePartRow key={part.id} part={part} root={root} idPrefix="nema8-enclosure"
+            dimensions={`${(part.footprint_mm ?? catalog.footprint_mm).map((value) => Number(value.toFixed(2))).join(" × ")} × ${part.height_mm} mm.`} />
+        ))}
+      </ul>
+      <p className="mt-3 flex flex-wrap gap-3 text-sm">
+        <a className={linkClass} href={root + catalog.assembly_step} download>Assembled STEP</a>
+        <a className={linkClass} href="https://tscircuit.com/ShiboSoftwareDev/nema8-20mm-dual-usbc-stepper-controller?version=1.0.62#pcb">PCB layout</a>
+        <a className={linkClass} href="https://github.com/tscircuit/motorcontrol/tree/main/mechanical/nema8-enclosure">Assembly guide and CAD source</a>
+      </p>
+    </section>
   );
 }
 
@@ -331,6 +379,7 @@ export function AssetsPage() {
           <p className="mt-1 text-sm text-slate-600">
             Download printable motor spacers and controller enclosures.
           </p>
+          <Nema8EnclosureSection />
           <Nema17SingleShellSection />
           <Nema17ThinRoofSection />
           <Nema14EnclosureSection />

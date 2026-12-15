@@ -1,0 +1,182 @@
+{
+  "usb": {
+    "J_USB_PD": {
+      "profile_gap_mm": 0.32000445446777426,
+      "diagonal_stop_gap_mm": 0.16000445446777434,
+      "upper_body_mm": [
+        8.940000057220459,
+        3.1700050830841056
+      ],
+      "origin": [
+        0.1524952,
+        -7.199873
+      ],
+      "nominal_shoulder_gap_mm": 0.0,
+      "deep_grip_tests": [
+        {
+          "shoulder_z_mm": 12.56,
+          "swept_width_mm": 13.2,
+          "flush_lid_interference_mm": 0.5,
+          "low_lid_gap_mm": 0.16
+        },
+        {
+          "shoulder_z_mm": 12.46,
+          "swept_width_mm": 13.6,
+          "flush_lid_interference_mm": 0.6,
+          "low_lid_gap_mm": 0.06
+        },
+        {
+          "shoulder_z_mm": 12.46,
+          "swept_width_mm": 13.92,
+          "flush_lid_interference_mm": 0.6,
+          "low_lid_gap_mm": 0.06
+        }
+      ]
+    },
+    "J_USB_DATA": {
+      "profile_gap_mm": 0.32000445446777426,
+      "diagonal_stop_gap_mm": 0.16000445446777434,
+      "upper_body_mm": [
+        8.940000057220459,
+        3.1700050830841056
+      ],
+      "origin": [
+        -0.1524952,
+        7.199873
+      ],
+      "nominal_shoulder_gap_mm": 0.0,
+      "deep_grip_tests": [
+        {
+          "shoulder_z_mm": 12.56,
+          "swept_width_mm": 13.2,
+          "flush_lid_interference_mm": 0.5,
+          "low_lid_gap_mm": 0.16
+        },
+        {
+          "shoulder_z_mm": 12.46,
+          "swept_width_mm": 13.6,
+          "flush_lid_interference_mm": 0.6,
+          "low_lid_gap_mm": 0.06
+        },
+        {
+          "shoulder_z_mm": 12.46,
+          "swept_width_mm": 13.92,
+          "flush_lid_interference_mm": 0.6,
+          "low_lid_gap_mm": 0.06
+        }
+      ]
+    }
+  },
+  "flat_faces": {
+    "cover": {
+      "top_mm": 13.059999999999999,
+      "planar_faces": 1,
+      "openings": 4,
+      "solid_roof_above_LED_mm": 3.81,
+      "area_mm2": 411.986
+    },
+    "cover-clearance": {
+      "top_mm": 12.4,
+      "planar_faces": 1,
+      "openings": 4,
+      "solid_roof_above_LED_mm": 3.15,
+      "area_mm2": 411.986
+    }
+  },
+  "reference_wire_outer_height_mm": 16.94,
+  "housing_mm": [
+    23.0,
+    23.0,
+    13.059999999999999
+  ],
+  "supplementary_carriers": {
+    "20.0": {
+      "pads": 2,
+      "free_gap_mm": 19.76,
+      "overlap_per_pad_mm": 0.12
+    },
+    "20.15": {
+      "pads": 2,
+      "free_gap_mm": 19.91,
+      "overlap_per_pad_mm": 0.12
+    }
+  },
+  "spring_fit": {
+    "measured_target_width_mm": 20.3,
+    "free_gap_mm": 20.060000000000002,
+    "contact_interference_per_side_mm": 0.12,
+    "contact_regions": 2,
+    "skirt_depth_mm": 4.0,
+    "band_span_mm": 14.0,
+    "pad_width_mm": 6.0,
+    "preload_and_retention_verified": false
+  },
+  "gaps_mm": {
+    "J_USB_PD": 0.32000445446777426,
+    "J_USB_DATA": 0.32000445446777426,
+    "J_MOTOR": 0.29944056510925243,
+    "U_DRV": 2.8300000071525577,
+    "U_MCU": 2.2472205054244236,
+    "R_PD_CC1": 2.3193533581582604,
+    "R_PD_CC2": 2.3193533581582604,
+    "R_DATA_CC1": 2.0240800379431634,
+    "R_DATA_CC2": 2.0240800379431634,
+    "U_USB_ESD": 0.5669455860469717,
+    "D_LOGIC_PD": 0.31842526909803176,
+    "D_LOGIC_USB": 0.41779571725887316,
+    "U_3V3": 0.31267199458432327,
+    "C_LDO_IN": 0.7481518722731932,
+    "C_3V3_BULK": 0.9739513820988505,
+    "C_MCU_HF": 2.4480903695659237,
+    "C_MCU_BULK": 1.8112725015285225,
+    "R_VBUS_TOP": 1.5,
+    "R_VBUS_BOTTOM": 1.5,
+    "R_BOOT": 2.0685435443920355,
+    "SW_BOOT": 0.47950003623962445,
+    "R_EN_PU": 3.1500000000000004,
+    "R_STDBY_PD": 0.5499999999999998,
+    "F1": 0.5500126719474787,
+    "D_BLOCK": 0.8999999880790721,
+    "D_VM_TVS": 2.5971955266288886,
+    "C_VM_BULK1": 0.33000000000000007,
+    "C_VM_BULK2": 0.33000000000000007,
+    "C_VM_HF1": 2.4808063023698117,
+    "C_CP": 3.1500000000000004,
+    "C_VCP": 3.1500000000000004,
+    "C_5V": 3.1500000000000004,
+    "C_VIO": 1.1000113635776683,
+    "R_SENSE_A": 3.034485110381979,
+    "R_SENSE_B": 2.3710973810515377,
+    "R_VREF_TOP": 4.052650965773724,
+    "R_VREF_BOTTOM": 5.25,
+    "C_VREF": 3.25,
+    "U_TEMP": 3.0399999856948856,
+    "R_TEMP_SCL": 1.6535598897399977,
+    "R_TEMP_SDA": 2.202615483633182,
+    "C_TEMP": 2.347964670787242,
+    "D_STATUS": 1.9464382034663166,
+    "C_STATUS": 1.6607528413343149,
+    "C_VM_LOCAL": 2.564913280958506,
+    "C_VIO_LOCAL": 5.109060579010587,
+    "C_LDO_IN_LOCAL": 0.6500000000000004,
+    "C_LDO_OUT": 0.9186397060882133,
+    "U_ENC": 5.25,
+    "C_ENC": 3.25
+  },
+  "PCB_electrical_input": "ae515f87bd586c2e880c91c154ced2fbd120216877fe94af42236d8a68188ba4",
+  "components": 50,
+  "minimum_gap_mm": 0.29944056510925243,
+  "upper_usb_recess_nominal_mm": -0.0,
+  "grip_reference_mm": [
+    13.2,
+    8.6
+  ],
+  "max_grip_checked_mm": [
+    13.6,
+    8.8
+  ],
+  "rear_interface": "4 mm skirt with opposed horizontal grip bands, fit and pull tests pending",
+  "screw_thread_overlap_mm": 2.1,
+  "case_approach_checked": true,
+  "PCB_approach_checked": true
+}

@@ -15,6 +15,7 @@ async function main(): Promise<void> {
     );
     if (catalog.assembly_step) downloads.push(catalog.assembly_step);
     if (catalog.print_plate) downloads.push(catalog.print_plate);
+    downloads.push(...(catalog.additional_print_plates ?? []).map((plate) => plate.file));
     for (const filename of downloads) {
       const bytes = await readFile(`${root}/${filename}`);
       assert.equal(

@@ -32,6 +32,89 @@ def face_crosses_xy(triangle, x, y):
 
 
 class EnclosureAssetsTest(unittest.TestCase):
+    def test_nema8_downloads_and_solid_led_roof(self):
+        assets = ROOT / "dist/assets/nema8-enclosure"
+        catalog = json.loads((assets / "catalog.json").read_text())
+        page = (ROOT / "dist/assets.html").read_text()
+        links = Links(page).urls
+        self.assertEqual(catalog["board_revision"], "1.0.62")
+        self.assertEqual(catalog["footprint_mm"], [23, 23])
+        self.assertEqual(catalog["mounting_pitch_mm"], 15.4)
+        self.assertEqual({p["id"] for p in catalog["parts"]},
+                         {"top", "top-clearance", "bottom", "bottom-20mm", "bottom-20.15mm", "gauge"})
+        filenames = [catalog["assembly_step"], catalog["print_plate"]]
+        filenames += [p["file"] for p in catalog["additional_print_plates"]]
+        for part in catalog["parts"]:
+            filenames.extend([part["stl"], part["step"]])
+            data = (assets / part["stl"]).read_bytes()
+            count = struct.unpack_from("<I", data, 80)[0]
+            self.assertEqual(len(data), 84 + 50 * count)
+            triangles = [[r[3:6], r[6:9], r[9:12]] for r in struct.iter_unpack("<12fH", data[84:])]
+            points = [v for t in triangles for v in t]
+            for axis, size in enumerate([*part.get("footprint_mm", catalog["footprint_mm"]), part["height_mm"]]):
+                self.assertAlmostEqual(max(v[axis] for v in points) - min(v[axis] for v in points), size, places=4)
+            if part["id"] in ("top", "top-clearance"):
+                top = 13.06 if part["id"] == "top" else 12.40
+                # The removed LED aperture must be solid through the entire roof.
+                roof = {round(t[0][2], 2) for t in triangles if face_crosses_xy(t, 5.5, -0.65)
+                        and max(v[2] for v in t) - min(v[2] for v in t) < 1e-4}
+                self.assertEqual(roof, {9.25, top})
+                # Preserve BOOT, both USB guides, and the motor plug access.
+                for x, y in [(8.68, 3.3), (0.1524952, -7.199873), (-0.1524952, 7.199873), (-7.64, 0)]:
+                    self.assertFalse(any(face_crosses_xy(t, x, y) for t in triangles), (part["id"], x, y))
+                levels = {round(t[0][2], 2) for t in triangles
+                          if max(v[2] for v in t) - min(v[2] for v in t) < 1e-4
+                          and min(v[2] for v in t) > top - 0.1}
+                self.assertEqual(levels, {top})
+            if part["id"].startswith("bottom"):
+                self.assertAlmostEqual(min(v[2] for v in points), -4.0, places=4)
+                self.assertAlmostEqual(max(v[2] for v in points), 4.0, places=4)
+                side_faces = [[(x, z, y) for x, y, z in t] for t in triangles]
+                self.assertFalse(any(face_crosses_xy(t, 0, -0.7) for t in side_faces))
+                for x in (-7.6, 7.6):
+                    self.assertTrue(any(face_crosses_xy(t, x, -0.7) for t in side_faces))
+            self.assertTrue((assets / part["step"]).read_bytes().startswith(b"ISO-10303-21;"))
+        self.assertEqual(set(filenames), set(catalog["sha256"]))
+        for name in filenames:
+            self.assertIn(f"assets/nema8-enclosure/{name}", links)
+            self.assertEqual(hashlib.sha256((assets / name).read_bytes()).hexdigest(), catalog["sha256"][name])
+        self.assertIn("no extra seating", page)
+        self.assertIn("physical check", page)
+
+    def test_nema8_print_plates_match_the_published_parts(self):
+        assets = ROOT / "dist/assets/nema8-enclosure"
+        plates = [("nema8-print-plate-r8.3mf", "carrier"),
+                  ("nema8-print-plate-20.00mm-r8.3mf", "carrier-20.00mm"),
+                  ("nema8-print-plate-20.15mm-r8.3mf", "carrier-20.15mm")]
+        for filename, carrier in plates:
+            with self.subTest(plate=filename), zipfile.ZipFile(assets / filename) as archive:
+                model = ET.fromstring(archive.read("3D/3dmodel.model"))
+                self.assertEqual(model.get("unit"), "millimeter")
+                objects = {o.get("id"): o for o in model.findall("{*}resources/{*}object")}
+                names = set()
+                bounds = {}
+                for item in model.findall("{*}build/{*}item"):
+                    obj = objects[item.get("objectid")]
+                    name = obj.get("name")
+                    names.add(name)
+                    matrix = [float(v) for v in item.get("transform", "1 0 0 0 1 0 0 0 1 0 0 0").split()]
+                    points = []
+                    for v in obj.findall("{*}mesh/{*}vertices/{*}vertex"):
+                        x, y, z = (float(v.get(k)) for k in ("x", "y", "z"))
+                        points.append(tuple(x*matrix[i] + y*matrix[i+3] + z*matrix[i+6] + matrix[i+9] for i in range(3)))
+                    self.assertAlmostEqual(min(v[2] for v in points), 0, places=4)
+                    bounds[name] = (min(v[0] for v in points), max(v[0] for v in points))
+                    data = (assets / f"nema8-{name}-r8.stl").read_bytes()
+                    stl = [v for rec in struct.iter_unpack("<12fH", data[84:]) for v in (rec[3:6], rec[6:9], rec[9:12])]
+                    top_z = max(v[2] for v in stl)
+                    bottom_z = min(v[2] for v in stl)
+                    expected = [(x-16, -y, top_z-z) if name == "cover" else (x+14, y, z-bottom_z) for x, y, z in stl]
+                    rounded = lambda vs: {tuple(round(v, 4) for v in xyz) for xyz in vs}
+                    self.assertEqual(rounded(points), rounded(expected))
+                    self.assertEqual(len(obj.findall("{*}mesh/{*}triangles/{*}triangle")), len(stl)//3)
+                self.assertEqual(names, {"cover", carrier})
+                self.assertLess(bounds["cover"][1], bounds[carrier][0])
+
     def test_nema23_print_plate_has_two_separate_parts_on_the_bed(self):
         assets = ROOT / "dist/assets/nema23-enclosure"
         catalog = json.loads((assets / "catalog.json").read_text())

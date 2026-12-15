@@ -1,0 +1,55 @@
+{
+  "baseline": "R7",
+  "revision": "R8",
+  "old_skirt_mm": 7.3,
+  "new_skirt_mm": 4.0,
+  "old_carrier_height_mm": 11.3,
+  "new_carrier_height_mm": 8.0,
+  "old_visible_lower_band_mm": 8.85,
+  "new_visible_lower_band_mm": 5.55,
+  "grip_retention_test": "pending",
+  "parts": {
+    "carrier": {
+      "added_mm3": 15.507785,
+      "removed_mm3": 289.797398,
+      "volume_before_mm3": 1065.873179,
+      "volume_after_mm3": 791.583565,
+      "above_motor_face_unchanged": true
+    },
+    "carrier-20.00mm": {
+      "added_mm3": 18.477785,
+      "removed_mm3": 295.807718,
+      "volume_before_mm3": 1071.883499,
+      "volume_after_mm3": 794.553565,
+      "above_motor_face_unchanged": true
+    },
+    "carrier-20.15mm": {
+      "added_mm3": 16.992785,
+      "removed_mm3": 292.802558,
+      "volume_before_mm3": 1068.878339,
+      "volume_after_mm3": 793.068565,
+      "above_motor_face_unchanged": true
+    },
+    "cover": {
+      "added_mm3": 0.0,
+      "removed_mm3": 0.0,
+      "volume_before_mm3": 2502.28805,
+      "volume_after_mm3": 2502.28805,
+      "above_motor_face_unchanged": true
+    },
+    "cover-clearance": {
+      "added_mm3": 0.0,
+      "removed_mm3": 0.0,
+      "volume_before_mm3": 2230.377561,
+      "volume_after_mm3": 2230.377561,
+      "above_motor_face_unchanged": true
+    },
+    "fit-coupon": {
+      "added_mm3": 0.0,
+      "removed_mm3": 0.0,
+      "volume_before_mm3": 1048.02899,
+      "volume_after_mm3": 1048.02899,
+      "above_motor_face_unchanged": true
+    }
+  }
+}

@@ -1,0 +1,1063 @@
+{
+  "board_version": "1.0.62",
+  "release_id": "eb8ef703-b578-4926-9f43-3f01455ecd73",
+  "circuit_sha256": "ae515f87bd586c2e880c91c154ced2fbd120216877fe94af42236d8a68188ba4",
+  "frame": "PCB X/Y, motor rear face Z=0",
+  "pcb_bottom_mm": 4.0,
+  "pcb_top_mm": 5.6,
+  "components": [
+    {
+      "name": "J_USB_PD",
+      "layer": "top",
+      "min": [
+        -4.319995403289795,
+        -9.04487247467041,
+        4.849988794326782
+      ],
+      "max": [
+        4.625011444091797,
+        -5.354873490333557,
+        13.009991741180421
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "USB4145-03-0170-C",
+      "supplier": {
+        "jlcpcb": [
+          "C5181332"
+        ]
+      }
+    },
+    {
+      "name": "J_USB_DATA",
+      "layer": "top",
+      "min": [
+        -4.625011444091797,
+        5.354873490333557,
+        4.849988794326782
+      ],
+      "max": [
+        4.319995403289795,
+        9.04487247467041,
+        13.009991741180421
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "USB4145-03-0170-C",
+      "supplier": {
+        "jlcpcb": [
+          "C5181332"
+        ]
+      }
+    },
+    {
+      "name": "J_MOTOR",
+      "layer": "top",
+      "min": [
+        -9.25944043636322,
+        -3.1751270294189453,
+        5.6
+      ],
+      "max": [
+        -5.499440565109253,
+        3.174873113632202,
+        10.020000076293945
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "WAFER-SH1.0-4PLT-W1-P",
+      "supplier": {
+        "jlcpcb": [
+          "C22448318"
+        ]
+      }
+    },
+    {
+      "name": "U_DRV",
+      "layer": "top",
+      "min": [
+        -2.510063409805298,
+        -3.009936571121216,
+        5.6
+      ],
+      "max": [
+        2.509936571121216,
+        2.010063409805298,
+        6.419999992847442
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "TMC2209-LA-T",
+      "supplier": {
+        "jlcpcb": [
+          "C2150710"
+        ]
+      }
+    },
+    {
+      "name": "U_MCU",
+      "layer": "bottom",
+      "min": [
+        4.1,
+        -1.5,
+        3.25
+      ],
+      "max": [
+        7.1,
+        1.5,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "CH32X035F8U6",
+      "supplier": {
+        "jlcpcb": [
+          "C42442062"
+        ]
+      }
+    },
+    {
+      "name": "R_PD_CC1",
+      "layer": "bottom",
+      "min": [
+        -1.5,
+        -7.3,
+        3.5
+      ],
+      "max": [
+        -0.5,
+        -6.8,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25905"
+        ]
+      }
+    },
+    {
+      "name": "R_PD_CC2",
+      "layer": "bottom",
+      "min": [
+        0.5,
+        -7.3,
+        3.5
+      ],
+      "max": [
+        1.5,
+        -6.8,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25905"
+        ]
+      }
+    },
+    {
+      "name": "R_DATA_CC1",
+      "layer": "bottom",
+      "min": [
+        -2.3499999999999996,
+        6.65,
+        3.5
+      ],
+      "max": [
+        -1.7499999999999998,
+        7.75,
+        4.0
+      ],
+      "evidence": "supplier mesh supplemented by conservative package envelope",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25905"
+        ]
+      }
+    },
+    {
+      "name": "R_DATA_CC2",
+      "layer": "bottom",
+      "min": [
+        1.7499999999999998,
+        6.65,
+        3.5
+      ],
+      "max": [
+        2.3499999999999996,
+        7.75,
+        4.0
+      ],
+      "evidence": "supplier mesh supplemented by conservative package envelope",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25905"
+        ]
+      }
+    },
+    {
+      "name": "U_USB_ESD",
+      "layer": "bottom",
+      "min": [
+        -1.4063717126846313,
+        5.749987316131592,
+        2.35106098651886
+      ],
+      "max": [
+        1.406346321105957,
+        8.649987292289733,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "USBLC6-2SC6",
+      "supplier": {
+        "jlcpcb": [
+          "C7519"
+        ]
+      }
+    },
+    {
+      "name": "D_LOGIC_PD",
+      "layer": "bottom",
+      "min": [
+        5.499999988079071,
+        -5.295961403846741,
+        3.3899999856948853
+      ],
+      "max": [
+        7.100000011920929,
+        -4.495961391925812,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "BAT54KFILM",
+      "supplier": {
+        "jlcpcb": [
+          "C283259"
+        ]
+      }
+    },
+    {
+      "name": "D_LOGIC_USB",
+      "layer": "bottom",
+      "min": [
+        -7.225,
+        2.225000023841858,
+        2.950000047683716
+      ],
+      "max": [
+        -5.975,
+        4.774999976158142,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "BAT54WS",
+      "supplier": {
+        "jlcpcb": [
+          "C7502694"
+        ]
+      }
+    },
+    {
+      "name": "U_3V3",
+      "layer": "bottom",
+      "min": [
+        6.625012707710265,
+        2.3671972703933717,
+        2.95079505443573
+      ],
+      "max": [
+        9.525012683868407,
+        4.872777338027954,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "HT7533-1",
+      "supplier": {
+        "jlcpcb": [
+          "C49374775"
+        ]
+      }
+    },
+    {
+      "name": "C_LDO_IN",
+      "layer": "bottom",
+      "min": [
+        8.074999988079071,
+        -4.700000011920929,
+        3.399999976158142
+      ],
+      "max": [
+        8.925000011920929,
+        -3.099999988079071,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C23630"
+        ]
+      }
+    },
+    {
+      "name": "C_3V3_BULK",
+      "layer": "bottom",
+      "min": [
+        -6.0,
+        -4.95,
+        3.5
+      ],
+      "max": [
+        -5.0,
+        -4.45,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C107370"
+        ]
+      }
+    },
+    {
+      "name": "C_MCU_HF",
+      "layer": "bottom",
+      "min": [
+        3.5,
+        -3.85,
+        3.5
+      ],
+      "max": [
+        4.5,
+        -3.35,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C1525"
+        ]
+      }
+    },
+    {
+      "name": "C_MCU_BULK",
+      "layer": "bottom",
+      "min": [
+        6.1,
+        -3.45,
+        3.5
+      ],
+      "max": [
+        7.1,
+        -2.95,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C107370"
+        ]
+      }
+    },
+    {
+      "name": "R_VBUS_TOP",
+      "layer": "top",
+      "min": [
+        7.800000000000001,
+        -1.55,
+        5.6
+      ],
+      "max": [
+        8.8,
+        -1.05,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25770"
+        ]
+      }
+    },
+    {
+      "name": "R_VBUS_BOTTOM",
+      "layer": "top",
+      "min": [
+        7.800000000000001,
+        -0.25,
+        5.6
+      ],
+      "max": [
+        8.8,
+        0.25,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25792"
+        ]
+      }
+    },
+    {
+      "name": "R_BOOT",
+      "layer": "top",
+      "min": [
+        4.5,
+        1.15,
+        5.6
+      ],
+      "max": [
+        5.5,
+        1.65,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25900"
+        ]
+      }
+    },
+    {
+      "name": "SW_BOOT",
+      "layer": "top",
+      "min": [
+        7.679500036239624,
+        1.5499872446060179,
+        5.6
+      ],
+      "max": [
+        9.680499963760376,
+        5.049987244606018,
+        6.2700000166893
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "TL3780AF100QG",
+      "supplier": {
+        "jlcpcb": [
+          "C2886892"
+        ]
+      }
+    },
+    {
+      "name": "R_EN_PU",
+      "layer": "top",
+      "min": [
+        -4.7,
+        -3.25,
+        5.6
+      ],
+      "max": [
+        -3.7,
+        -2.75,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25741"
+        ]
+      }
+    },
+    {
+      "name": "R_STDBY_PD",
+      "layer": "top",
+      "min": [
+        -8.5,
+        4.55,
+        5.6
+      ],
+      "max": [
+        -7.5,
+        5.05,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25741"
+        ]
+      }
+    },
+    {
+      "name": "F1",
+      "layer": "top",
+      "min": [
+        5.999999976158142,
+        -5.049987328052521,
+        5.6
+      ],
+      "max": [
+        9.200000023841858,
+        -3.349987280368805,
+        6.2000000238418576
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "BSMD1206-110-16V",
+      "supplier": {
+        "jlcpcb": [
+          "C2803346"
+        ]
+      }
+    },
+    {
+      "name": "D_BLOCK",
+      "layer": "bottom",
+      "min": [
+        -1.840000033378601,
+        -9.400000011920929,
+        2.7799999713897705
+      ],
+      "max": [
+        1.840000033378601,
+        -7.799999988079071,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "PMEG6020ELRX",
+      "supplier": {
+        "jlcpcb": [
+          "C478000"
+        ]
+      }
+    },
+    {
+      "name": "D_VM_TVS",
+      "layer": "bottom",
+      "min": [
+        -3.0,
+        2.1500000000000004,
+        1.35
+      ],
+      "max": [
+        2.4000000000000004,
+        5.15,
+        4.0
+      ],
+      "evidence": "supplier mesh supplemented by conservative package envelope",
+      "part": "SMAJ16A",
+      "supplier": {
+        "jlcpcb": [
+          "C20419815"
+        ]
+      }
+    },
+    {
+      "name": "C_VM_BULK1",
+      "layer": "bottom",
+      "min": [
+        -9.3,
+        -4.62,
+        2.2
+      ],
+      "max": [
+        -7.5,
+        -1.22,
+        4.0
+      ],
+      "evidence": "supplier mesh supplemented by conservative package envelope",
+      "part": "HGC1206R5476M250NSPJ",
+      "supplier": {
+        "jlcpcb": [
+          "C22367835"
+        ]
+      }
+    },
+    {
+      "name": "C_VM_BULK2",
+      "layer": "bottom",
+      "min": [
+        -9.75,
+        0.13000000000000012,
+        2.2
+      ],
+      "max": [
+        -7.949999999999999,
+        3.5300000000000002,
+        4.0
+      ],
+      "evidence": "supplier mesh supplemented by conservative package envelope",
+      "part": "HGC1206R5476M250NSPJ",
+      "supplier": {
+        "jlcpcb": [
+          "C22367835"
+        ]
+      }
+    },
+    {
+      "name": "C_VM_HF1",
+      "layer": "top",
+      "min": [
+        3.7749999880790712,
+        2.599999988079071,
+        5.6
+      ],
+      "max": [
+        4.625000011920929,
+        4.200000011920929,
+        6.2000000238418576
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C14663"
+        ]
+      }
+    },
+    {
+      "name": "C_CP",
+      "layer": "top",
+      "min": [
+        -0.25,
+        -4.55,
+        5.6
+      ],
+      "max": [
+        0.75,
+        -4.05,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C1532"
+        ]
+      }
+    },
+    {
+      "name": "C_VCP",
+      "layer": "top",
+      "min": [
+        2.2,
+        -4.5,
+        5.6
+      ],
+      "max": [
+        3.2,
+        -4.0,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C525226"
+        ]
+      }
+    },
+    {
+      "name": "C_5V",
+      "layer": "top",
+      "min": [
+        3.45,
+        -3.55,
+        5.6
+      ],
+      "max": [
+        4.45,
+        -3.05,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C107370"
+        ]
+      }
+    },
+    {
+      "name": "C_VIO",
+      "layer": "top",
+      "min": [
+        5.75,
+        3.0,
+        5.6
+      ],
+      "max": [
+        6.25,
+        4.0,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C1525"
+        ]
+      }
+    },
+    {
+      "name": "R_SENSE_A",
+      "layer": "bottom",
+      "min": [
+        -6.100000023841858,
+        -0.600000011920929,
+        3.439999997615814
+      ],
+      "max": [
+        -2.899999976158142,
+        1.000000011920929,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "PT1206FR-7W0R33L",
+      "supplier": {
+        "jlcpcb": [
+          "C858786"
+        ]
+      }
+    },
+    {
+      "name": "R_SENSE_B",
+      "layer": "bottom",
+      "min": [
+        -6.500000023841858,
+        -2.900000011920929,
+        3.439999997615814
+      ],
+      "max": [
+        -3.2999999761581424,
+        -1.2999999880790711,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "PT1206FR-7W0R33L",
+      "supplier": {
+        "jlcpcb": [
+          "C858786"
+        ]
+      }
+    },
+    {
+      "name": "R_VREF_TOP",
+      "layer": "bottom",
+      "min": [
+        2.25,
+        -3.2,
+        3.5
+      ],
+      "max": [
+        2.75,
+        -2.2,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25752"
+        ]
+      }
+    },
+    {
+      "name": "R_VREF_BOTTOM",
+      "layer": "bottom",
+      "min": [
+        2.25,
+        -1.2,
+        3.5
+      ],
+      "max": [
+        2.75,
+        -0.19999999999999996,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25744"
+        ]
+      }
+    },
+    {
+      "name": "C_VREF",
+      "layer": "top",
+      "min": [
+        1.38,
+        2.76,
+        5.6
+      ],
+      "max": [
+        2.08,
+        3.16,
+        6.0
+      ],
+      "evidence": "supplier mesh supplemented by conservative package envelope",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C668346"
+        ]
+      }
+    },
+    {
+      "name": "U_TEMP",
+      "layer": "top",
+      "min": [
+        -3.8000507950782776,
+        2.7299212217330933,
+        5.6
+      ],
+      "max": [
+        -2.2000507712364197,
+        4.329921185970306,
+        6.210000014305114
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "TMP102AIDRLR",
+      "supplier": {
+        "jlcpcb": [
+          "C99269"
+        ]
+      }
+    },
+    {
+      "name": "R_TEMP_SCL",
+      "layer": "bottom",
+      "min": [
+        -5.0,
+        4.11,
+        3.5
+      ],
+      "max": [
+        -4.0,
+        4.61,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25900"
+        ]
+      }
+    },
+    {
+      "name": "R_TEMP_SDA",
+      "layer": "top",
+      "min": [
+        -5.0,
+        3.35,
+        5.6
+      ],
+      "max": [
+        -4.5,
+        4.35,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C25900"
+        ]
+      }
+    },
+    {
+      "name": "C_TEMP",
+      "layer": "bottom",
+      "min": [
+        -5.1,
+        3.05,
+        3.5
+      ],
+      "max": [
+        -4.1,
+        3.55,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C1525"
+        ]
+      }
+    },
+    {
+      "name": "D_STATUS",
+      "layer": "top",
+      "min": [
+        4.45,
+        -1.7000000000000002,
+        5.6
+      ],
+      "max": [
+        6.55,
+        0.3999999999999999,
+        6.6
+      ],
+      "evidence": "2.1 x 2.1 x 1.0 mm top-side envelope; misplaced visualization mesh excluded",
+      "part": "1312020030000",
+      "supplier": {
+        "jlcpcb": [
+          "C23582654"
+        ]
+      }
+    },
+    {
+      "name": "C_STATUS",
+      "layer": "top",
+      "min": [
+        7.5,
+        -2.95,
+        5.6
+      ],
+      "max": [
+        8.5,
+        -2.45,
+        6.1
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C1525"
+        ]
+      }
+    },
+    {
+      "name": "C_VM_LOCAL",
+      "layer": "bottom",
+      "min": [
+        -3.5,
+        -4.75,
+        3.5
+      ],
+      "max": [
+        -2.5,
+        -4.25,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C525226"
+        ]
+      }
+    },
+    {
+      "name": "C_VIO_LOCAL",
+      "layer": "bottom",
+      "min": [
+        2.35,
+        1.1,
+        3.6
+      ],
+      "max": [
+        3.0500000000000003,
+        1.5,
+        4.0
+      ],
+      "evidence": "supplier mesh supplemented by conservative package envelope",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C668346"
+        ]
+      }
+    },
+    {
+      "name": "C_LDO_IN_LOCAL",
+      "layer": "top",
+      "min": [
+        6.4,
+        4.3,
+        5.6
+      ],
+      "max": [
+        7.5,
+        4.8999999999999995,
+        6.25
+      ],
+      "evidence": "supplier mesh supplemented by conservative package envelope",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C6119765"
+        ]
+      }
+    },
+    {
+      "name": "C_LDO_OUT",
+      "layer": "bottom",
+      "min": [
+        5.699999988079071,
+        4.719999994039536,
+        3.669999986886978
+      ],
+      "max": [
+        6.300000011920929,
+        5.020000005960465,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C48986257"
+        ]
+      }
+    },
+    {
+      "name": "U_ENC",
+      "layer": "bottom",
+      "min": [
+        -1.5099999904632568,
+        -1.5100127458572388,
+        3.23989999294281
+      ],
+      "max": [
+        1.5099999904632568,
+        1.5099873542785645,
+        4.0
+      ],
+      "evidence": "placed supplier mesh, including leads",
+      "part": "MT6701QT-ACD",
+      "supplier": {
+        "jlcpcb": [
+          "C49257133"
+        ]
+      }
+    },
+    {
+      "name": "C_ENC",
+      "layer": "top",
+      "min": [
+        -1.35,
+        3.3499999999999996,
+        5.6
+      ],
+      "max": [
+        -0.65,
+        3.75,
+        6.0
+      ],
+      "evidence": "supplier mesh supplemented by conservative package envelope",
+      "part": null,
+      "supplier": {
+        "jlcpcb": [
+          "C668346"
+        ]
+      }
+    }
+  ],
+  "geometry_source_board_revision": "1.0.55",
+  "geometry_source_circuit_sha256": "525500b14c12a4597245ceb1a9323e3d3fd2f15a7a976648885cf058e7b391fc",
+  "note": "The 50 placed component envelopes and PCB geometry match v1.0.62. Envelopes were originally extracted from v1.0.55 and retained through enclosure-only releases."
+}

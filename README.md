@@ -117,6 +117,8 @@ CI runs host tests, JavaScript checks, and firmware staging. Host tests exercise
 The [Assets page](https://motorcontrol.tscircuit.com/assets.html) offers printable
 backface spacers, enclosure STEP and STL files, and rotatable previews.
 
+The [NEMA8 enclosure](mechanical/nema8-enclosure/) fits the 20 × 20 mm dual-USB-C controller PCB v1.0.62. The r8 flat lid covers the RGB LED and keeps BOOT access. Choose a carrier for the measured motor width and check USB seating with the fit gauge. The Assets page offers two lid heights, three carrier fits and print plates. Physical fit remains unverified.
+
 The [NEMA17 single-shell enclosure](mechanical/nema17-flat-top-enclosure/) fits
 PCB v1.0.58. It has a full-height cover, an inset motor-side tray, round LED
 openings and four recessed M3 seats for 45 mm bolts.
