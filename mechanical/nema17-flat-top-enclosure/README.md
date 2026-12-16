@@ -53,6 +53,35 @@ the PCB, its components and the tray. Downloads are in
 The former enclosure with the seam at PCB height was retired. Its CAD is
 available in [the r2 design history](https://github.com/tscircuit/motorcontrol/tree/31cf9f4dedb0492f26a359a099b19cc8f46deccd/mechanical/nema17-flat-top-enclosure).
 
+## Optional r5-m2 cover with a recessed status indicator
+
+[Cover STL](../../dist/assets/nema17-single-shell/tscircuit-nema17-single-shell-cover-r5-m2.stl) ·
+[Cover STEP](../../dist/assets/nema17-single-shell/tscircuit-nema17-single-shell-cover-r5-m2.step) ·
+[Shared r3 spacer STL](../../dist/assets/nema17-single-shell/tscircuit-nema17-single-shell-tray-r3.stl)
+
+This variant uses one transparent M2 × 8 round-head screw above the RGB status
+LED. The flat-bottomed Ø4.2 × 1.8 mm counterbore supports the underside of the
+head. The flat roof rises 1.8 mm to **16.1 mm assembled** to preserve the
+14.3 mm screw seat. The M3 seats, connector cutouts, side apertures and power
+LED hole diameter stay the same. Allow for the extra height in printing fixtures
+and keep graphics clear of the enlarged opening.
+
+![Section of the tapped cover with the clear screw installed](status-screw.svg)
+
+1. Check the actual screw against the assumed Ø3.6 × 1.6 mm head and 8 mm
+   under-head length. The nominal head sits 0.2 mm below the roof.
+2. Print outer face down. With the cover off the board, finish the status pilot
+   with a Ø1.60 mm drill, cut M2 × 0.4 threads through the remaining 3.4 mm
+   and remove all chips. The files contain a pilot hole, without modeled threads.
+3. Seat the screw lightly on the flat ledge. Check its projection below the
+   roof (4.6 mm nominal) before assembly. The modeled tip clears the LED by
+   0.94 mm. A deeper seat reduces that clearance by the same amount.
+4. Check fit and RGB visibility on hardware. For more diffusion, try lightly
+   frosting the exposed head on a spare screw. Keep the tip clear.
+
+Add `--status-screw` to the build command below to generate the r5-m2 cover
+and assembly. The assembly includes the cover and spacer only.
+
 ## Rebuild CAD
 
 Use an isolated Python 3.11/3.12 environment:

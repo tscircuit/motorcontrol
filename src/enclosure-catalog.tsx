@@ -1,5 +1,5 @@
 export type EnclosurePart = {
-  id: "top" | "bottom" | "plain" | "grid" | "plain-2mm" | "grid-2mm";
+  id: "top" | "bottom" | "plain" | "grid" | "plain-2mm" | "grid-2mm" | "top-m2";
   title: string;
   stl: string;
   step?: string;
@@ -74,11 +74,19 @@ export const nema17SingleShellCatalog: EnclosureCatalog = {
       height_mm: 14.15,
     },
     {
+      id: "top-m2",
+      title: "Cover with recessed M2 status indicator",
+      stl: "tscircuit-nema17-single-shell-cover-r5-m2.stl",
+      step: "tscircuit-nema17-single-shell-cover-r5-m2.step",
+      notes: "Print flat face down. Drill the status pilot to Ø1.6 mm and tap M2 × 0.4. The Ø4.2 × 1.8 mm recess fits a clear M2 × 8 round head. Check head size and LED clearance before use.",
+      height_mm: 15.95,
+    },
+    {
       id: "bottom",
       title: "Low motor-side spacer",
       stl: "tscircuit-nema17-single-shell-tray-r3.stl",
       step: "tscircuit-nema17-single-shell-tray-r3.step",
-      notes: "The four sleeves support the underside of the PCB. Fits the r4 and r5 covers. Print with the motor face down.",
+      notes: "The four sleeves support the underside of the PCB. Fits r4 and both r5 covers. Print with the motor face down.",
       footprint_mm: [42.3, 42.32],
       height_mm: 3.4,
     },
@@ -90,6 +98,10 @@ export const nema17SingleShellCatalog: EnclosureCatalog = {
       "8404c0408c960723581caaa853bc36f6367b13d951e70c22c307ed6387e22d22",
     "tscircuit-nema17-single-shell-cover-r5.stl":
       "3d357a910a1d7a07aff4e54ab6e860ae319ca19de256adb93c3b688eed18c754",
+    "tscircuit-nema17-single-shell-cover-r5-m2.step":
+      "efdd62cd933fe87e3e7c6d6a887afcd59f5051e4b1bbc663ca4a65fbacbd7c1d",
+    "tscircuit-nema17-single-shell-cover-r5-m2.stl":
+      "37917fc61c74c51152444b900227787092905624d72903d43769c9ca5f3fbf9a",
     "tscircuit-nema17-single-shell-tray-r3.step":
       "e1dacb5cfcc4d180d911430609f039db74b15b1f531734609f46874ad8ca58d1",
     "tscircuit-nema17-single-shell-tray-r3.stl":

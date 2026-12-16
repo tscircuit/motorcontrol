@@ -293,6 +293,38 @@ class EnclosureAssetsTest(unittest.TestCase):
                         self.assertEqual(any(face_crosses_xy(t, y, z) for t in wall), material,
                                          (wall_x, led_y, degrees, radius))
 
+    def test_nema17_recessed_status_indicator(self):
+        assets = ROOT / "dist/assets/nema17-single-shell"
+        catalog = json.loads((assets / "catalog.json").read_text())
+        cover = next(p for p in catalog["parts"] if p["id"] == "top-m2")
+        links = Links((ROOT / "dist/assets.html").read_text()).urls
+        for key in ("step", "stl"):
+            name = cover[key]
+            self.assertIn("assets/nema17-single-shell/" + name, links)
+            self.assertEqual(hashlib.sha256((assets / name).read_bytes()).hexdigest(),
+                             catalog["sha256"][name])
+
+        data = (assets / cover["stl"]).read_bytes()
+        triangles = [(r[3:6], r[6:9], r[9:12]) for r in struct.iter_unpack("<12fH", data[84:])]
+        vertices = {v for tri in triangles for v in tri}
+        top = max(z for x, y, z in vertices)
+        self.assertAlmostEqual(top, 16.1, places=4)
+        self.assertAlmostEqual(top - min(z for x, y, z in vertices), cover["height_mm"], places=4)
+
+        def levels(x, y):
+            return {round(t[0][2], 3) for t in triangles if face_crosses_xy(t, x, y)
+                    and max(v[2] for v in t) - min(v[2] for v in t) < 1e-4}
+
+        # Probe the open pilot, flat seat, rim and adjacent mounting seats.
+        x, y = -14.9, -7.9
+        self.assertFalse(any(face_crosses_xy(t, x, y) for t in triangles))
+        for dx, expected in ((0.78, set()), (0.82, {10.9, 14.3}),
+                             (2.08, {10.9, 14.3}), (2.12, {10.9, 16.1})):
+            self.assertEqual(levels(x + dx, y), expected)
+        for x in (-15.5, 15.5):
+            for y in (-15.5, 15.5):
+                self.assertAlmostEqual(max(levels(x + 2.4, y)), 10.6)
+
     def test_single_shell_export_fits_the_three_port_profiles(self):
         assets = ROOT / "dist/assets/nema17-single-shell"
         catalog = json.loads((assets / "catalog.json").read_text())

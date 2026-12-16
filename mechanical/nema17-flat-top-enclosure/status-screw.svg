@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 500" width="760" height="500" role="img" aria-labelledby="title desc">
+  <title id="title">NEMA17 recessed status indicator section</title>
+  <desc id="desc">A transparent round head seats 1.8 mm below the roof. The screw tip clears the status LED by 0.94 mm after tapping.</desc>
+  <rect width="760" height="500" fill="#f8fafc" rx="12"/>
+  <g font-family="Arial, sans-serif" fill="#16273d">
+    <text x="32" y="38" font-size="22" font-weight="bold">R5-M2  /  Status LED section</text>
+    <text x="728" y="37" text-anchor="end" font-size="14">Nominal dimensions in mm</text>
+    <!-- 32 px/mm. Status axis at x=282. Outer roof Z=16.1 at y=90. -->
+    <path fill="#374b63" d="M62 90H214.8V147.6H250V253.2H62Z M502 90H349.2V147.6H314V253.2H502Z"/>
+    <path fill="#b6e5fc" stroke="#10729e" stroke-width="1.6" d="M250 403.6V147.6H224.4V127Q224.4 96.4 282 96.4Q339.6 96.4 339.6 127V147.6H314V403.6Z"/>
+    <path stroke="#70b3d0" stroke-width="2" stroke-dasharray="6 5" d="M256 151V398 M308 151V398"/>
+    <rect x="256.4" y="433.68" width="51.2" height="11.52" rx="2" fill="#059669"/>
+    <path stroke="#708197" stroke-width="1.4" fill="none" d="M62 445.2H502V470H62Z" />
+    <path stroke="#18729c" stroke-width="1.4" fill="none" d="M214.8 85V63M349.2 85V63M214.8 69H349.2 M314 403.6H397 M308 433.68H397 M385 403.6V433.68"/>
+    <g font-size="16">
+      <text x="282" y="62" text-anchor="middle" fill="#135f83">Ø4.2</text>
+      <text x="79" y="185" fill="white">Cover</text>
+      <text x="79" y="208" fill="white">5.10 total</text>
+      <text x="282" y="463" text-anchor="middle">PCB</text>
+      <text x="399" y="424" fill="#135f83">0.94 gap</text>
+      <text x="249" y="430" text-anchor="end" fill="#047857">RGB LED</text>
+      <path stroke="#52667e" stroke-width="1.3" fill="none" d="M362 90V147.6M356 90H368M356 147.6H368M362 120H518 M314 268L350 225H518 M314 350H518" />
+      <text x="530" y="116" font-weight="bold">1.80 deep</text>
+      <text x="530" y="138">Ø3.6 × 1.6 head</text>
+      <text x="530" y="159">0.20 below roof</text>
+      <text x="530" y="220" font-weight="bold">M2 × 0.4 tapped</text>
+      <text x="530" y="242">Ø1.60 pilot</text>
+      <text x="530" y="264">3.40 thread stock</text>
+      <text x="530" y="345" font-weight="bold">Clear screw</text>
+      <text x="530" y="367">8.00 under head</text>
+    </g>
+  </g>
+</svg>

@@ -63,6 +63,16 @@ VENTS = False            # True adds v4-style slots on the -X and -Y walls
 LEDS = ("D_PWR", "D_STATUS")   # green power LED, RGB status LED
 LED_HOLE_D = 1.5
 
+# Optional r5 cover for a clear M2 x 8 round-head status indicator.
+# Drill and tap the printed pilot. The 8 mm is measured below the flat seat.
+STATUS_PILOT_D = 1.6
+STATUS_SCREW_D = 2.0
+STATUS_SCREW_LENGTH = 8.0
+STATUS_HEAD_D = 3.6
+STATUS_HEAD_H = 1.6
+STATUS_POCKET_D = STATUS_HEAD_D + 2 * 0.3
+STATUS_POCKET_DEPTH = STATUS_HEAD_H + 0.2
+
 # The cover lowers offset toward USB, slides rearward, then seats on the PCB.
 SINGLE_SHELL_SEAT_RISE = 2.0  # shorten 45 mm bolt projection into the motor
 SHELL_BOTTOM = 0.15         # stand clear of the motor so the screw posts seat first
@@ -191,8 +201,14 @@ def side_led_bore(y, diameter, x0, x1):
                                  cq.Vector(x0, y, SIDE_LED_Z), cq.Vector(1, 0, 0))
 
 
-def build_enclosure():
-    top, seat_z = TOP + SINGLE_SHELL_SEAT_RISE, SEAT_Z + SINGLE_SHELL_SEAT_RISE
+def cover_top(status_screw):
+    # Keep the indicator bearing face at the r5 roof plane so the screw
+    # cannot reach the LED. The four M3 seats stay at their original Z.
+    return TOP + SINGLE_SHELL_SEAT_RISE + (STATUS_POCKET_DEPTH if status_screw else 0)
+
+
+def build_enclosure(status_screw=False):
+    top, seat_z = cover_top(status_screw), SEAT_Z + SINGLE_SHELL_SEAT_RISE
     bottom = SHELL_BOTTOM
     outer = outline(D_OUT, bottom, top).faces(">Z").edges().chamfer(TOP_CHAMFER).val()
     # Extend the wall opposite USB through both rear corners for the slide.
@@ -223,8 +239,12 @@ def build_enclosure():
         shell = shell.cut(usb_body_box(port, CLEAR, bottom-1))
         shell = shell.cut(usb_profile(port, FIT, HALF_Y-1, 30))
     shell = shell.cut(jst_plug_path(CLEAR))
-    for x, y, z in led_axes():
-        shell = shell.cut(cyl(LED_HOLE_D, z, top + 1, x, y))
+    for name, (x, y, z) in zip(LEDS, led_axes()):
+        if status_screw and name == "D_STATUS":
+            shell = shell.cut(cyl(STATUS_PILOT_D, z, top + 1, x, y))
+            shell = shell.cut(cyl(STATUS_POCKET_D, top - STATUS_POCKET_DEPTH, top + 1, x, y))
+        else:
+            shell = shell.cut(cyl(LED_HOLE_D, z, top + 1, x, y))
         shell = shell.cut(side_led_bore(y, SIDE_LED_D, -30, -HALF_X + 1))
     if VENTS:
         for t in (-10, -5, 0, 5, 10):
@@ -245,8 +265,25 @@ def build_enclosure():
 
 
 # ================================== checks ====================================
-def check(spacer, enclosure):
-    top, seat_z = TOP + SINGLE_SHELL_SEAT_RISE, SEAT_Z + SINGLE_SHELL_SEAT_RISE
+def check_status_screw(enclosure, x, y, z, top):
+    seat = top - STATUS_POCKET_DEPTH
+    tip = seat - STATUS_SCREW_LENGTH
+    assert tip - z >= 0.5, "status screw too close to LED"
+    assert seat + STATUS_HEAD_H < top, "status screw above roof"
+    pocket = cyl(STATUS_POCKET_D - 0.01, seat, top + 1, x, y)
+    assert enclosure.intersect(pocket).Volume() < 1e-6, "status counterbore"
+    # Check a full annulus beneath the head, including the stock for tapping.
+    stock = cyl(STATUS_POCKET_D, CEILING, seat, x, y).cut(
+        cyl(STATUS_PILOT_D + 0.01, CEILING - 1, seat + 1, x, y))
+    assert stock.cut(enclosure).Volume() < 1e-6, "status screw seat"
+    # Use the major diameter for clearance throughout the drop and slide.
+    shaft = cyl(STATUS_SCREW_D, tip, seat, x, y)
+    for name, path in assembly_paths(FIT):
+        assert shaft.intersect(path).Volume() < 1e-6, ("status screw sweep", name)
+
+
+def check(spacer, enclosure, status_screw=False):
+    top, seat_z = cover_top(status_screw), SEAT_Z + SINGLE_SHELL_SEAT_RISE
     pcb = outline(0, PCB_BOTTOM, PCB_TOP).val()
     problems = []
     for label, solid in (("spacer", spacer), ("enclosure", enclosure)):
@@ -278,12 +315,16 @@ def check(spacer, enclosure):
             probe = cyl(0.1, seat_z - 0.25, seat_z - 0.05, px, py)
             assert abs(enclosure.intersect(probe).Volume() - probe.Volume()) < 1e-7, ("seat", x, y, a)
     assert spacer.intersect(cyl(ROTOR_CLEARANCE_D - 0.02, -1, 30)).Volume() < 1e-6
-    for x, y, z in led_axes():
+    for name, (x, y, z) in zip(LEDS, led_axes()):
+        pilot_d = rim_d = LED_HOLE_D
+        if status_screw and name == "D_STATUS":
+            pilot_d, rim_d = STATUS_PILOT_D, STATUS_POCKET_D
+            check_status_screw(enclosure, x, y, z, top)
         # clear line of sight from the LED body straight up through the roof
-        assert enclosure.intersect(cyl(LED_HOLE_D - 0.02, z, top + 1, x, y)).Volume() < 1e-6, ("led", x, y)
+        assert enclosure.intersect(cyl(pilot_d - 0.02, z, top + 1, x, y)).Volume() < 1e-6, ("led", x, y)
         # and plastic all the way round the hole where it leaves the top face
         for a in range(0, 360, 15):
-            r = LED_HOLE_D / 2 + 0.2
+            r = rim_d / 2 + 0.2
             probe = cyl(0.1, top - 0.3, top - 0.1, x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a)))
             assert abs(enclosure.intersect(probe).Volume() - probe.Volume()) < 1e-7, ("led rim", x, y, a)
         # A clear bore through the wall with an unbroken annulus on both sides.
@@ -329,10 +370,10 @@ def assembly_paths(gap):
             yield name, box(x0, x1, y0, y1, lo[2] - gap - lift, hi[2] + gap)
 
 
-def export_single_shell():
+def export_single_shell(status_screw=False):
     tray = build_inset_tray()
-    shell = build_enclosure()
-    check(tray, shell)
+    shell = build_enclosure(status_screw)
+    check(tray, shell, status_screw)
 
     for name, path in assembly_paths(FIT - 0.015):
         assert shell.intersect(path).Volume() < 1e-6, ("assembly path", name)
@@ -345,21 +386,24 @@ def export_single_shell():
             assert part.intersect(overmold).Volume() < 1e-6, "USB plug shoulder"
     for part in (shell, tray):
         assert part.intersect(jst_plug_path(CLEAR-0.01)).Volume() < 1e-6, "JST plug path"
+    revision = "r5-m2" if status_screw else "r5"
     assembly = cq.Assembly(name="NEMA17 single-shell enclosure")
-    for name, revision, solid, color in (("cover", "r5", shell, (0.19, 0.23, 0.28)),
+    for name, rev, solid, color in (("cover", revision, shell, (0.19, 0.23, 0.28)),
                                          ("tray", "r3", tray, (0.25, 0.29, 0.33))):
-        stem = str(OUT / f"tscircuit-nema17-single-shell-{name}-{revision}")
+        stem = str(OUT / f"tscircuit-nema17-single-shell-{name}-{rev}")
         cq.exporters.export(solid, stem + ".step")
         cq.exporters.export(solid, stem + ".stl", tolerance=0.02, angularTolerance=0.1)
         assembly.add(solid, name=name, color=cq.Color(*color))
-    assembly.export(str(OUT / "tscircuit-nema17-single-shell-assembly-r5.step"))
+    assembly.export(str(OUT / f"tscircuit-nema17-single-shell-assembly-{revision}.step"))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--single-shell", action="store_true", help="build the full-height shell and inset tray")
-    parser.parse_args()
-    export_single_shell()
+    parser.add_argument("--status-screw", action="store_true",
+                        help="recess a clear M2 x 8 round head above the status LED")
+    args = parser.parse_args()
+    export_single_shell(args.status_screw)
 
 
 if __name__ == "__main__":

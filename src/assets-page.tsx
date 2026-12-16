@@ -73,15 +73,15 @@ function Nema17SingleShellSection() {
         NEMA17 single-shell enclosure
       </h2>
       <p className="mt-1 text-sm text-slate-600">
-        {catalog.footprint_mm.join(" × ")} × 14.3 mm assembled · PCB v{catalog.board_revision} · Fit-test draft
+        {catalog.footprint_mm.join(" × ")} mm footprint · 14.3 mm standard or 16.1 mm with the recessed indicator · PCB v{catalog.board_revision} · Fit-test draft
       </p>
       <p className="mt-3 text-sm text-slate-600">
-        The r5 cover surrounds both USB-C sockets. The r3 spacer sits below the PCB.
+        Choose one r5 cover and the r3 spacer. Both covers surround the USB-C sockets.
         Start with the cover offset 1 mm toward USB. Lower it over the unplugged board, then slide it back into bolt alignment before fastening.
       </p>
       <p className="mt-3 flex flex-wrap gap-3 text-sm">
         <a className={linkClass} href={root + "full-usb-surround.png"}>Compare assembled and exploded views</a>
-        <a className={linkClass} href={root + catalog.assembly_step} download>Download assembled STEP</a>
+        <a className={linkClass} href={root + catalog.assembly_step} download>Standard cover and spacer STEP</a>
       </p>
       <ul aria-label="NEMA17 single-shell parts" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
         {catalog.parts.map((part) => (
