@@ -97,3 +97,40 @@ receiveKit({ board_id: "rp2040_drv8452_nema23" });
 assert.equal(context.window.kitSetup, undefined);
 assert.ok(run("port"), "Leaving the guide retains the connected port");
 console.log("PASS quick start presets, power, alarm, completion, stale telemetry and board fallback");
+
+(async () => {
+  run('port=null;closing=false;connecting=false');
+  const fail = (name, text) => Object.assign(new Error(text), { name });
+  const attempt = async (requestPort) => {
+    context.navigator.serial.requestPort = requestPort;
+    await run('connect()');
+    assert.equal(run('connecting'), false);
+    assert.equal(run('port'), null);
+  };
+  await attempt(async () => { throw fail('NotFoundError', 'No port selected by the user.'); });
+  assert.equal(element('message').textContent, 'No board selected.');
+  assert.equal(element('connectError').hidden, true);
+
+  await attempt(async () => ({ open: async () => { throw fail('NetworkError', 'Failed to open serial port.'); } }));
+  const opened = element('connectError');
+  assert.equal(opened.hidden, false);
+  assert.match(opened.textContent, /could not open its serial port/);
+  assert.match(opened.textContent, /another tab or serial monitor/i);
+  assert.match(opened.textContent, /Linux.*read\/write access.*udev/s);
+  assert.match(opened.textContent, /Browser error: NetworkError: Failed to open serial port\./);
+  assert.equal(element('message').textContent, opened.textContent);
+
+  await attempt(async () => ({
+    open: async () => {},
+    close: async () => {},
+    setSignals: async () => { throw fail('InvalidStateError', 'Signals rejected.'); },
+  }));
+  assert.equal(element('connectError').hidden, false);
+  assert.match(element('connectError').textContent, /port opened but the board did not answer/);
+  assert.match(element('connectError').textContent, /Browser error: InvalidStateError: Signals rejected\./);
+
+  await attempt(async () => { throw fail('NotFoundError', 'No port selected by the user.'); });
+  assert.equal(element('connectError').hidden, true);
+  assert.equal(element('message').textContent, 'No board selected.');
+  console.log('PASS connect errors: chooser cancel, open failure with Linux permission hint, post-open failure, retry clears error');
+})().catch((error) => { console.error(error); process.exit(1); });
