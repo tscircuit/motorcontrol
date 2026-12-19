@@ -271,17 +271,38 @@ class EnclosureAssetsTest(unittest.TestCase):
             self.assertEqual(settings["nozzle_diameter"], ["0.8"])
             self.assertEqual(settings["filament_type"], ["PLA", "PLA"])
             model = ET.fromstring(archive.read("Metadata/model_settings.config"))
-            # One assembled cover with independently assigned shell and light cones.
+            # One assembled cover with independently assigned shell and window.
             cover, = model.findall("object")
             slots = [part.find("metadata[@key='extruder']").get("value") for part in cover.findall("part")]
             self.assertEqual(slots, ["1", "2"])
 
-    def test_nema17_single_shell_bolt_seats_and_round_side_ports(self):
+            self.assertEqual(model.find("plate/metadata[@key='first_layer_print_sequence']").get("value"), "2 1")
+            self.assertAlmostEqual(float(settings["initial_layer_print_height"]), 0.30)
+            # The clear disk is flush, centered over D_STATUS and only one layer deep.
+            main = ET.fromstring(archive.read("3D/3dmodel.model"))
+            parts = ET.fromstring(archive.read("3D/Objects/object_1.model"))
+            window = main.find(".//{*}component[@objectid='2']")
+            offsets = list(map(float, window.get("transform").split()[9:]))
+            vertices = parts.findall(".//{*}object[@id='2']/{*}mesh/{*}vertices/{*}vertex")
+            for axis, shift, expected in zip("xyz", offsets, [(-16.6, -13.2), (6.2, 9.6), (0, 0.30)]):
+                coords = [float(v.get(axis)) + shift for v in vertices]
+                self.assertAlmostEqual(min(coords), expected[0], places=3)
+                self.assertAlmostEqual(max(coords), expected[1], places=3)
+        for name, digest in catalog["sha256"].items():
+            self.assertEqual(hashlib.sha256((root / name).read_bytes()).hexdigest(), digest)
+            self.assertIn(directory + name, Links((ROOT / "dist/assets.html").read_text()).urls)
+
+    def r5_assembly_triangles(self, path):
+        # Exported flat face down. Transform back to the PCB frame.
+        data = path.read_bytes()
+        return [[(x, -y, 14.3 - z) for x, y, z in (t[3:6], t[6:9], t[9:12])]
+                for t in struct.iter_unpack("<12fH", data[84:])]
+
+    def test_nema17_single_shell_bolt_seats_and_status_indicator(self):
         assets = ROOT / "dist/assets/nema17-single-shell"
         catalog = json.loads((assets / "catalog.json").read_text())
         cover = next(p for p in catalog["parts"] if p["id"] == "top")
-        mesh = (assets / cover["stl"]).read_bytes()
-        triangles = [(r[3:6], r[6:9], r[9:12]) for r in struct.iter_unpack("<12fH", mesh[84:])]
+        triangles = self.r5_assembly_triangles(assets / cover["stl"])
         self.assertAlmostEqual(max(v[2] for tri in triangles for v in tri), 14.3, places=4)
         # Probe the flat annulus beneath each screw head, in assembly coordinates.
         for x in (-15.5, 15.5):
@@ -296,29 +317,34 @@ class EnclosureAssetsTest(unittest.TestCase):
                     ring = [math.hypot(vx - x, vy - y) for tri in triangles
                             for vx, vy, vz in tri if abs(vz - z) < 1e-4]
                     self.assertAlmostEqual(min(ring), radius, places=4)
-        # Project both faces of the LED wall into YZ. A circular loop of plastic
-        # must surround each empty aperture, including below it on the skirt.
-        for wall_x in (-22.65, -21.45):
-            wall = [[(y, z) for _, y, z in tri] for tri in triangles
-                    if all(abs(x - wall_x) < 1e-4 for x, _, _ in tri)]
-            for led_y in (11.5, -7.9):
-                for degrees in range(0, 360, 10):
-                    angle = math.radians(degrees)
-                    for radius, material in ((1.45, False), (1.55, True)):
-                        y = led_y + radius * math.cos(angle)
-                        z = 6.5 + radius * math.sin(angle)
-                        self.assertEqual(any(face_crosses_xy(t, y, z) for t in wall), material,
-                                         (wall_x, led_y, degrees, radius))
+        for name, seat, radius, opening in [
+            (cover["stl"], 12.4, 0.9, 2.3),
+            ("r5-press-fit.stl", 14.1, 1.0, 1.0 + 0.2 * math.tan(math.radians(30))),
+        ]:
+            faces = self.r5_assembly_triangles(assets / name)
+            # Both ends of the bore and the entrance above the LED.
+            for height, expected in ((10.9, radius), (seat, radius), (14.3, opening)):
+                ring = [math.hypot(x + 14.9, y + 7.9) for tri in faces
+                        for x, y, z in tri if abs(z - height) < 1e-4]
+                self.assertAlmostEqual(min(ring), expected, places=4)
+            roof = [t for t in faces if all(abs(v[2] - 14.3) < 1e-4 for v in t)]
+            self.assertTrue(any(face_crosses_xy(t, -18, 11.5) for t in roof))
+            self.assertFalse(any(face_crosses_xy(t, -14.9, -7.9) for t in roof))
+            for wall_x in (-22.65, -21.45):
+                wall = [[(y, z) for _, y, z in t] for t in faces
+                        if all(abs(x - wall_x) < 1e-4 for x, _, _ in t)]
+                for led_y in (11.5, -7.9):
+                    for dy, dz in ((0, 0), (1.45, 0), (-1.45, 0), (0, 1.45), (0, -1.45)):
+                        self.assertTrue(any(face_crosses_xy(t, led_y + dy, 6.5 + dz) for t in wall))
 
     def test_single_shell_export_fits_the_three_port_profiles(self):
         assets = ROOT / "dist/assets/nema17-single-shell"
         catalog = json.loads((assets / "catalog.json").read_text())
-        meshes = {}
-        for part in catalog["parts"]:
-            mesh = (assets / part["stl"]).read_bytes()
-            meshes[part["id"]] = [[t[3:6], t[6:9], t[9:12]] for t in struct.iter_unpack("<12fH", mesh[84:])]
-        self.assertAlmostEqual(max(v[2] for tri in meshes["bottom"] for v in tri), 3.4, places=4)
-        faces = meshes["top"]
+        files = {p["id"]: assets / p["stl"] for p in catalog["parts"]}
+        tray = files["bottom"].read_bytes()
+        self.assertAlmostEqual(max(z for t in struct.iter_unpack("<12fH", tray[84:])
+                                   for z in (t[5], t[8], t[11])), 3.4, places=4)
+        faces = self.r5_assembly_triangles(files["top"])
         self.assertAlmostEqual(min(v[1] for tri in faces for v in tri), -23.66, places=4)
         usb = [[(x, z) for x, y, z in tri] for tri in faces
                if all(abs(y - 22.46) < 1e-4 for x, y, z in tri)]

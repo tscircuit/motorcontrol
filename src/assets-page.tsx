@@ -77,23 +77,26 @@ function Nema17SingleShellSection() {
         {catalog.footprint_mm.join(" × ")} × 14.3 mm assembled · PCB v{catalog.board_revision} · Fit-test draft
       </p>
       <p className="mt-3 text-sm text-slate-600">
-        The r5 cover surrounds both USB-C sockets. The r3 spacer sits below the PCB.
+        Choose one R5 cover and the R3 spacer. Each cover shows only the status LED on top.
         Start with the cover offset 1 mm toward USB. Lower it over the unplugged board, then slide it back into bolt alignment before fastening.
       </p>
       <p className="mt-3 flex flex-wrap gap-3 text-sm">
-        <a className={linkClass} href={root + "full-usb-surround.png"}>Compare assembled and exploded views</a>
-        <a className={linkClass} href={root + catalog.assembly_step} download>Download assembled STEP</a>
+        <a className={linkClass} href={root + "full-usb-surround.png"}>View recessed cover</a>
+        <a className={linkClass} href={root + "r5-fit-test.stl"} download>Fit test STL · M2 and press-fit holes</a>
+        <a className={linkClass} href="https://www.digikey.com/en/products/detail/bivar-inc/PLPC2-8MM/5721869">Bivar PLPC2-8MM lens</a>
+        <a className={linkClass} href={root + catalog.assembly_step} download>Assembled STEP · M2 cover and spacer</a>
       </p>
       <ul aria-label="NEMA17 single-shell parts" className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
         <li className="px-4 py-3" id="nema17-r5-two-color">
-          <h3 className="text-sm font-semibold">Two-color R5 cover with LED light cones</h3>
+          <h3 className="text-sm font-semibold">Two-color R5 cover with a flush status window</h3>
           <p className="mt-1 text-xs text-slate-600">
-            Bambu Lab H2S · 0.8 mm nozzle · 0.20 mm layers. Use black PLA in slot 1 and transparent PLA in slot 2
-            for the two roof and two side windows. The R3 spacer is available separately below.
+            Bambu Lab H2S · 0.8 mm nozzle. The Ø3.4 mm clear window prints first in transparent PLA (slot 2).
+            The printer switches once to black PLA (slot 1) during the 0.30 mm first layer.
+            All remaining layers are 0.20 mm. No bolt or insert needed.
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
             <a className={linkClass} href={root + catalog.print_plate} download>3MF · Two-color R5 cover</a>
-            <a className={linkClass} href={root + "NEMA17-R5-Two-color.png"}>View exterior and light cones</a>
+            <a className={linkClass} href={root + "NEMA17-R5-Two-color.png"}>View flush window</a>
           </div>
         </li>
         {catalog.parts.map((part) => (

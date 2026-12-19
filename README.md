@@ -120,8 +120,8 @@ The [Assets page](https://motorcontrol.tscircuit.com/assets.html) offers printab
 backface spacers, enclosure STEP and STL files, and rotatable previews.
 
 The [NEMA17 single-shell enclosure](mechanical/nema17-flat-top-enclosure/) fits
-PCB v1.0.58. It has a full-height cover, an inset motor-side tray, round LED
-openings and four recessed M3 seats for 45 mm bolts.
+PCB v1.0.58. It has a full-height cover, an inset motor-side tray, one top status
+indicator and four recessed M3 seats for 45 mm bolts.
 
 The [NEMA14 WAGO enclosure](mechanical/nema14-enclosure/) has a 35.2 × 35.2 mm
 motor interface, two USB-C plug collars, an open WAGO service bay, and a bottom

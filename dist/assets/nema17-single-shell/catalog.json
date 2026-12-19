@@ -12,10 +12,18 @@
   "parts": [
     {
       "id": "top",
-      "title": "Cover with enclosed USB-C openings",
+      "title": "R5 cover for a recessed M2 light pipe",
       "stl": "tscircuit-nema17-single-shell-cover-r5.stl",
       "step": "tscircuit-nema17-single-shell-cover-r5.step",
-      "notes": "The four M3 pockets have chamfered openings. Their flat seats sit 10.6 mm above the motor face for 45 mm bolts. Each indicator has a Ø3 mm side hole and a Ø1.5 mm top hole. Print with the flat outer face down.",
+      "notes": "Use a clear M2 × 6 mm pan head up to Ø4 × 1.6 mm. The Ø4.6 × 1.9 mm recess leads to a Ø1.8 mm pilot. An 8 mm screw would hit the LED. Print flat face down.",
+      "height_mm": 14.15
+    },
+    {
+      "id": "press-fit",
+      "title": "R5 cover for a flush press-fit lens",
+      "stl": "r5-press-fit.stl",
+      "step": "r5-press-fit.step",
+      "notes": "Use a Bivar PLPC2-8MM. Check the Ø2 mm hole and 0.2 mm deep, 60° countersink on the fit test before pressing the lens flush. Print flat face down.",
       "height_mm": 14.15
     },
     {
@@ -32,10 +40,13 @@
     }
   ],
   "sha256": {
-    "NEMA17-R5-Two-color-H2S-0.8mm-PLA.3mf": "f9955a7b7cf875fcc783b41119990a6a6a4bf9cd6793292cc57c6143cd77a90d",
-    "tscircuit-nema17-single-shell-assembly-r5.step": "79d40c787b00158bd6842f146bdd35d24fd70745922e14ebaa6136be0247287e",
-    "tscircuit-nema17-single-shell-cover-r5.step": "8404c0408c960723581caaa853bc36f6367b13d951e70c22c307ed6387e22d22",
-    "tscircuit-nema17-single-shell-cover-r5.stl": "3d357a910a1d7a07aff4e54ab6e860ae319ca19de256adb93c3b688eed18c754",
+    "NEMA17-R5-Two-color-H2S-0.8mm-PLA.3mf": "546518d8c489e328e94e3935a7da3a15d7162385621c7d9277333c47645248f0",
+    "r5-fit-test.stl": "346077303d452b06d8431a14ec3ca58ff0fc7b6c06dfd3505a5f027910c57a87",
+    "r5-press-fit.step": "ee7f052dee996a2f398f92637e010396eff95588261af1c0e6460f17459f2c89",
+    "r5-press-fit.stl": "826f25f9724252001e1ab4f027eb9e6dd2973e9f73bef21a6ae12207a1112582",
+    "tscircuit-nema17-single-shell-assembly-r5.step": "f81500e6b2e1046714843f62fb46c855e50262b672aa193ed3afa27d94318b10",
+    "tscircuit-nema17-single-shell-cover-r5.step": "834e3715f87d52815728f75eb0e37f300325323e04479eb9ab7d83a59f0ea315",
+    "tscircuit-nema17-single-shell-cover-r5.stl": "9235164faa3a85e88a34f0ed103004f5ab96467f7f0d47ff614150b80aeed203",
     "tscircuit-nema17-single-shell-tray-r3.step": "e1dacb5cfcc4d180d911430609f039db74b15b1f531734609f46874ad8ca58d1",
     "tscircuit-nema17-single-shell-tray-r3.stl": "129372d442c9592d9a75687f94c1b310e1f7516c1fee4ae407b0bb5a90c71f94"
   }
