@@ -72,3 +72,7 @@ build/native-tests/test-bldc-current-limits
 build/native-tests/test-pd-sense
 "$compiler" -std=c11 -Wall -Wextra -Werror -fsanitize="$sanitize" tests/native/test_bldc_dial.c -o build/native-tests/test-bldc-dial
 build/native-tests/test-bldc-dial
+
+"$compiler" -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize="$sanitize" \
+  -Ifirmware-c/nema17-ss8812t/tests firmware-c/nema17-ss8812t/tests/test.c -o build/native-tests/test-ss8812t
+build/native-tests/test-ss8812t
