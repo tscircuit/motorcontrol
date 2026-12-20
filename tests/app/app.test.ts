@@ -564,6 +564,62 @@ test("ramp, microstepping, coil currents and the status light follow the motor",
   await stop();
 });
 
+test("SS8812T uses the advertised 800 RPM across resolutions and preserves older limits", async t => {
+  const commands: { cmd: string; speed_sps?: number; resolution?: string; acceleration_sps2?: number }[] = [];
+  const old = {
+    type: "telemetry", protocol: 3, board_id: "ch32x035_ss8812t_nema17", device_id: "ch17-test",
+    firmware: "native-c-ch32", firmware_version: "0.3.0", temperature_c: 21.5, motion_mode: "stopped",
+    motor_power_ready: true, pd_voltage_requested: 9, motor_enabled: false,
+    capabilities: { resolutions: { full: 1, half: 2, quarter: 4 }, full_steps_per_revolution: 200,
+      max_speed_sps: 200, jog_update_supported: true, acceleration_supported: true, max_acceleration_sps2: 4000 },
+  };
+  const port: PortLike = {
+    getInfo: () => ({ usbVendorId: 0x1209, usbProductId: 0xd035 }), readable: null, writable: null,
+    async open() {
+      let input!: ReadableStreamDefaultController<Uint8Array>;
+      const emit = (d: unknown) => input.enqueue(new TextEncoder().encode(JSON.stringify(d) + "\n"));
+      this.readable = new ReadableStream({ start(controller) { input = controller; emit(old); } });
+      this.writable = new WritableStream({ write(bytes) {
+        const line = new TextDecoder().decode(bytes).trim();
+        if (line === "status") return emit(old);
+        const c = JSON.parse(line);
+        commands.push(c);
+        if (c.cmd !== "heartbeat") emit({ type: "ack", id: c.id, ok: true });
+      } });
+    },
+    async close() { this.readable = this.writable = null; },
+  };
+  const store = new MotorStore({ serial: { async requestPort() { return port; } }, notify() {} });
+  t.after(async () => { for (const d of store.devices) await store.remove(d); });
+  await store.add("nema17");
+  const device = store.devices[0]!;
+  for (const [resolution, factor] of Object.entries(old.capabilities.resolutions)) {
+    device.updateSettings({ resolution, rpm: 60 });
+    assert.equal(device.maxRpm, 60 / factor);
+  }
+  const fast = { ...old, firmware_version: "0.4.0", capabilities: { ...old.capabilities,
+    max_speed_rpm: 800, max_speed_sps: 10666.667 } };
+  device.receive(JSON.stringify(fast));
+  assert.equal(device.settings.rpm, 60);
+  for (const [resolution, factor] of Object.entries(old.capabilities.resolutions)) {
+    commands.length = 0;
+    device.updateSettings({ resolution, rpm: 800 });
+    assert.equal(device.maxRpm, 800);
+    assert.ok(!commands.some(c => c.cmd === "jog"));
+    device.arrowDown(1);
+    await until(() => commands.some(c => c.cmd === "jog"));
+    const jog = commands.find(c => c.cmd === "jog")!;
+    assert.equal(jog.resolution, resolution);
+    assert.ok(Math.abs(jog.speed_sps! * 60 / (200 * factor) - 800) < 0.0001);
+    assert.equal(jog.acceleration_sps2, 4000);
+    await device.stop();
+  }
+  device.receive(JSON.stringify({ ...fast, board_id: "rp2040_drv8825" }));
+  assert.equal(device.maxRpm, 240);
+  device.receive(JSON.stringify({ ...fast, capabilities: { ...fast.capabilities, max_speed_sps: 200 } }));
+  assert.equal(device.maxRpm, 15);
+});
+
 test("SS8812T confirms once per live unsafe session and never restores a high voltage", async t => {
   const saved = new Map([["motorcontrol:motor:ch17-test", JSON.stringify({voltage: 20})]]);
   const commands: { cmd: string; voltage?: number; accept_risk?: boolean }[] = [];

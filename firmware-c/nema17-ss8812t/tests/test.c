@@ -29,9 +29,11 @@ static void off(void) {
 #include "sounds.h"
 #include "tracking.h"
 #include "power.h"
+#include "speed.h"
 int main(void) {
     temperature_ok = true;
     bridge_init();
+    test_probe();
     power_tests();
     sound_tests();
     off();
@@ -87,6 +89,7 @@ int main(void) {
     off();
     assert(driver_fault);
     test_tracking();
+    test_speed();
     pins[PA3]=1;
     systick.CNT = (UINT64_C(6)<<32)-4;
     send_line(HEART);
@@ -106,10 +109,7 @@ int main(void) {
     pins[PA3]=1;
     send_line("{\"cmd\":\"start\",\"id\":5,\"mode\":\"steps\",\"steps\":1,\"direction\":-1,\"resolution\":\"full\",\"speed_sps\":10}");
     assert(mode==FINITE);
-    for(int i=0;i<5;i++) {
-        systick.CNT+=(uint32_t)(next_step-funSysTick32());
-        motion_tick(funSysTick32());
-    }
+    run_ms(400);
     off();
     assert(position==-4);
     send_line("status");

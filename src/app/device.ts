@@ -168,7 +168,10 @@ export class MotorDevice {
   get maxRpm(): number {
     const limit = this.caps.max_speed_sps;
     const fromBoard = typeof limit === "number" ? (limit * 60) / (this.stepsPerRevolution * this.factor) : Infinity;
-    return Math.max(1, Math.floor(Math.min(240, fromBoard)));
+    const rpm = this.caps.max_speed_rpm;
+    const ceiling = this.last?.board_id === "ch32x035_ss8812t_nema17" && typeof rpm === "number" && Number.isFinite(rpm) && rpm > 0
+      ? Math.min(800, rpm) : 240;
+    return Math.max(1, Math.floor(Math.min(ceiling, fromBoard)));
   }
 
   get state(): "connecting" | "unplugged" | "restarting" | "powering" | "moving" | "slowing" | "holding" | "ready" {
@@ -554,7 +557,7 @@ export class MotorDevice {
 
   private speedSps(): number {
     const c = this.caps;
-    const wanted = (this.settings.rpm / 60) * this.stepsPerRevolution * this.factor;
+    const wanted = (Math.min(this.settings.rpm, this.maxRpm) / 60) * this.stepsPerRevolution * this.factor;
     const floor = Math.max(c.min_speed_sps ?? 0, 0.01);
     return Math.max(floor, Math.min(wanted, typeof c.max_speed_sps === "number" ? c.max_speed_sps : Infinity));
   }

@@ -107,3 +107,16 @@ assert.equal(element('pdVoltage').disabled,false);
 assert.equal(element('pdVoltage').value,12);
 assert.equal(element('pdVoltage').children[2].textContent,'15 V · Dangerous');
 console.log('PASS CH32 fixed alarm and motor voltage choices');
+const ch17Speed={...telemetry, board_id:'ch32x035_ss8812t_nema17',capabilities:{
+  max_speed_rpm:800,max_speed_sps:10666.667,full_steps_per_revolution:200,resolutions:{full:1,half:2,quarter:4}
+}};
+context.packet=JSON.stringify(ch17Speed);run('receive(packet)');
+for(const [resolution,max] of [['quarter',10666.667],['half',5333.333],['full',2666.667]]){
+ element('resolution').value=resolution;
+ element('speed').value=11000;
+ element('resolution').input();
+ assert.equal(element('speed').max,max);
+ assert.equal(element('speed').value,max);
+ assert.equal(element('speed').step,'0.001');
+}
+console.log('PASS CH32 800 RPM command bounds on the motor bench');

@@ -93,7 +93,18 @@ if(context?.registerTool){try{Promise.resolve(context.registerTool({name:'read_m
 function heartbeat(){if(!port?.writable||document.hidden||closing||renaming)return;const target=port;writeChain=writeChain.catch(()=>{}).then(async()=>{if(!target.writable)return;const w=target.writable.getWriter();try{await w.write(new TextEncoder().encode('{"cmd":"heartbeat"}\n'));}finally{w.releaseLock();}}).catch(()=>{});}
 setInterval(heartbeat,400);
 $('mode').addEventListener('change',()=>{$('stepsField').hidden=$('mode').value==='continuous';$('steps').required=$('mode').value==='steps';});
-$('motionForm').addEventListener('submit',async e=>{e.preventDefault();const mode=$('mode').value;const c=caps(),speed=Number($('speed').value),steps=Number($('steps').value);if(!Number.isFinite(speed)||speed<=0||speed<c.min_speed_sps||(c.max_speed_sps!=null&&speed>c.max_speed_sps)||(mode==='steps'&&(!Number.isInteger(steps)||steps<1||steps>c.max_steps))){message(`Use ${c.min_speed_sps}–${c.max_speed_sps} steps/sec and 1–${c.max_steps} whole steps.`);return;}if(c.acceleration_supported){const a=Number($('acceleration').value);if(!Number.isFinite(a)||a<c.min_acceleration_sps2||a>c.max_acceleration_sps2){message(`Use acceleration from ${c.min_acceleration_sps2} to ${c.max_acceleration_sps2} steps/sec².`);return;}}try{heartbeat();await send('start',{mode,direction:Number($('direction').value),speed_sps:speed,steps,resolution:$('resolution').value,...(caps().acceleration_supported?{acceleration_sps2:Number($('acceleration').value)}:{})});message('Movement started. Press Stop to release the motor.');}catch(error){message(error.message);try{await send('stop');}catch{}}});
+function speedLimit(c){
+ if(!c.max_speed_rpm)return c.max_speed_sps;
+ const factor=c.resolutions[$('resolution').value]||1;
+ return Math.min(c.max_speed_sps??Infinity,Math.round(c.max_speed_rpm*c.full_steps_per_revolution*factor*1000/60)/1000);
+}
+function updateSpeedLimit(c){
+ const max=speedLimit(c);
+ $('speed').max=max??'';
+ $('speed').step=c.max_speed_rpm?'0.001':'1';
+ if(max!=null&&Number($('speed').value)>max)$('speed').value=max;
+}
+$('motionForm').addEventListener('submit',async e=>{e.preventDefault();const mode=$('mode').value;const c=caps(),speed=Number($('speed').value),steps=Number($('steps').value);if(!Number.isFinite(speed)||speed<=0||speed<c.min_speed_sps||(speedLimit(c)!=null&&speed>speedLimit(c))||(mode==='steps'&&(!Number.isInteger(steps)||steps<1||steps>c.max_steps))){message(`Use ${c.min_speed_sps}–${speedLimit(c)} steps/sec and 1–${c.max_steps} whole steps.`);return;}if(c.acceleration_supported){const a=Number($('acceleration').value);if(!Number.isFinite(a)||a<c.min_acceleration_sps2||a>c.max_acceleration_sps2){message(`Use acceleration from ${c.min_acceleration_sps2} to ${c.max_acceleration_sps2} steps/sec².`);return;}}try{heartbeat();await send('start',{mode,direction:Number($('direction').value),speed_sps:speed,steps,resolution:$('resolution').value,...(caps().acceleration_supported?{acceleration_sps2:Number($('acceleration').value)}:{})});message('Movement started. Press Stop to release the motor.');}catch(error){message(error.message);try{await send('stop');}catch{}}});
 $('stop').addEventListener('click',async()=>{try{await send('stop');message('Motor stopped and coils released.');}catch(error){message('Stop not acknowledged. Automatic stop follows if the connection is lost.');}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&port)void send('stop').catch(()=>{});});
 window.addEventListener('pagehide',()=>{if(port)void send('stop').catch(()=>{});});
@@ -113,7 +124,7 @@ function updateCapabilities(){
   $('resolution').value=Object.hasOwn(c.resolutions,selected)?selected:Object.keys(c.resolutions)[0];
   $('acceleration').min=c.min_acceleration_sps2||10;$('acceleration').max=c.max_acceleration_sps2||1000;
   $('acceleration').value=c.default_acceleration_sps2||100;
-  $('speed').min=c.min_speed_sps;$('speed').max=c.max_speed_sps??'';$('steps').max=c.max_steps;
+  $('speed').min=c.min_speed_sps;updateSpeedLimit(c);$('steps').max=c.max_steps;
   $('speed').value=Math.max(c.min_speed_sps,Math.min(Number($('speed').value)||40,c.max_speed_sps??Infinity));
   $('threshold').min=c.threshold_min_c;$('threshold').max=c.threshold_max_c;
   $('shutdown').textContent=`${c.shutdown_c}°C · fixed`;
@@ -124,7 +135,8 @@ function updateCapabilities(){
  }
 }
 function updateEstimate(){const c=caps(),unit=$('resolution').value||Object.keys(c.resolutions)[0],perRev=c.full_steps_per_revolution*(c.resolutions[unit]||1),n=Number($('steps').value),speed=Number($('speed').value);$('stepsLabel').textContent=`${unit} steps`;$('speedLabel').textContent=`${unit} steps/sec`;$('moveEstimate').textContent=$('mode').value==='continuous'?`${perRev} ${unit} steps per revolution · ${(speed/perRev*60).toFixed(1)} nominal RPM`:`${n} ${unit} steps = ${(n/perRev*360).toFixed(1)}° · at least ${(n/speed).toFixed(1)} seconds plus ramps/alignment at ${speed} ${unit} steps/sec.`;}
-for(const id of ['resolution','steps','speed','mode'])$(id).addEventListener('input',updateEstimate);
+$('resolution').addEventListener('input',()=>{updateSpeedLimit(caps());updateEstimate();});
+for(const id of ['steps','speed','mode'])$(id).addEventListener('input',updateEstimate);
 updateEstimate();
 
 $('deviceName').addEventListener('input',()=>{nameDirty=true;});

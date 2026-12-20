@@ -95,9 +95,23 @@ downstream of the eFuse and reverse-blocking diode. A valid zero represents a
 discharged rail. A missing or invalid INA226 sample gives `null`. The upstream
 PD voltage request is reported separately in `pd_voltage_requested`.
 
+## CH32 NEMA17 speed
+
+On the CH32X035 and SS8812T, firmware v0.4.0 advertises `capabilities.max_speed_rpm` of 800 for jog, spin and finite moves. The `speed_sps` field uses increments of the selected resolution. Apply both the mechanical ceiling and the absolute `max_speed_sps` limit. Convert with `rpm × full_steps_per_revolution × resolution_factor / 60`, rounded to the nearest 0.001. Older firmware reports only its increment limit.
+
+| Resolution | Increments per revolution | Maximum speed (increments/s) | Shortest nominal ramp to 800 RPM |
+| --- | ---: | ---: | ---: |
+| Full | 200 | 2666.667 | 0.67 s |
+| Half | 400 | 5333.333 | 1.33 s |
+| Quarter | 800 | 10666.667 | 2.67 s |
+
+Acceleration is still limited to 4000 selected increments/s². Short moves may begin braking before reaching the requested rate. Reversing a jog decelerates before changing direction. `decelerate` ramps down. `stop` releases the bridge immediately. The separate position tracking controller keeps its 200 full steps/s limit.
+
+The driver advances in quarter steps in all three modes. The timer probe at startup runs with the bridge disabled. The `driver_status` reply includes `phase_clock_ok` and `phase_probe_cycles` for 320 intervals, nominally 1,440,000 cycles at 48 MHz. A failed probe blocks jog, spin and finite moves. These values and the step counter cannot confirm shaft speed or missed steps.
+
 ## CH32 NEMA17 USB-PD
 
-The [CH32X035 and SS8812T firmware](../firmware-c/nema17-ss8812t) v0.3.0 advertises `board_id: "ch32x035_ss8812t_nema17"`, `capabilities.pd_voltages: [9,12,15,20]` and `capabilities.pd_override_above_v: 9`. These are firmware choices. The attached supply must offer the selected fixed PDO at 500 mA or more. No PPS or nearby-voltage substitution is used.
+The [CH32X035 and SS8812T firmware](../firmware-c/nema17-ss8812t) from v0.3.0 onward advertises `board_id: "ch32x035_ss8812t_nema17"`, `capabilities.pd_voltages: [9,12,15,20]` and `capabilities.pd_override_above_v: 9`. These are firmware choices. The attached supply must offer the selected fixed PDO at 500 mA or more. No PPS or nearby-voltage substitution is used.
 
 **Dangerous. Operating above 9 V is unsafe.** Motorcontrol asks you to accept the risks when you enter unsafe mode. A warning icon to the left of the NEMA17 firmware details shows when unsafe mode is active. Hover over it for details. You can switch between 12, 15 and 20 V without another prompt while the same controller remains connected and its power is verified. Select 9 V to exit. Losing power or the connection clears confirmation.
 

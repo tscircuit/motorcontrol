@@ -7,7 +7,6 @@
 #define HW_RESOLUTION 4
 #define MAX_STEPS 100000
 #define LEASE_US 1500000
-#define MAX_SPEED 200
 #define RX_SIZE 512
 
 enum motion_mode { IDLE, CONTINUOUS, FINITE, BRAKING, HOLDING, TRACKING };
@@ -17,15 +16,17 @@ static struct tracker tracking;
 static enum motion_mode mode;
 static bool tracking_idle(void) { return mode == TRACKING && tracking.released; }
 
-static int direction, position, temperature, vm_mv;
+static volatile int direction, position;
+static int requested_direction, temperature, vm_mv;
 static bool temperature_ok, hold_at_end, driver_fault;
-static unsigned pulses_left, speed, target, acceleration, floor_speed;
-static uint32_t next_step, ramp_at, lease_at, boot_at;
+static unsigned speed, target, acceleration, floor_speed;
+static uint32_t run_at, ramp_at, boot_at;
+static volatile uint32_t lease_at;
 static uint32_t identify_until;
-static bool settling;
 static const char *stop_reason = "";
 static const char *led_color = "off";
-static bool lease_seen, rebooting;
+static volatile bool lease_seen;
+static bool rebooting;
 static bool identifying, report_change;
 
 static volatile uint16_t rx_head, rx_tail;
@@ -58,30 +59,33 @@ static void update_led(uint32_t now)
     report_change = true;
 }
 
+// CNT is 64-bit, but the motion clock stores the low 32 bits. Subtract
+// in that same width so a new heartbeat stays valid after ~89 s at 48 MHz.
+static bool heartbeat_current(uint32_t now)
+{
+    return lease_seen && now - lease_at <= Ticks_from_Us(LEASE_US);
+}
+
+#include "phase-clock.h"
+
 static void disable_driver(const char *reason)
 {
+    if (clock_state != CLOCK_OFF) clock_halt(CLOCK_OFF);
     silence();
     bridge_off();
-    settling = false;
     mode = IDLE;
     stop_reason = reason;
 }
 
 static void finish_move(const char *reason)
 {
+    clock_halt(CLOCK_OFF);
     if (hold_at_end) {
         mode = HOLDING;
         stop_reason = reason;
     } else {
         disable_driver(reason);
     }
-}
-
-// CNT is 64-bit, but the motion clock stores the low 32 bits. Subtract
-// in that same width so a new heartbeat stays valid after ~89 s at 48 MHz.
-static bool heartbeat_current(uint32_t now)
-{
-    return lease_seen && now - lease_at <= Ticks_from_Us(LEASE_US);
 }
 
 static void motion_tick(uint32_t now)
@@ -125,43 +129,53 @@ static void motion_tick(uint32_t now)
         return;
     }
     if (mode == HOLDING) return;
-    if (settling) {
-        if ((int32_t)(now - next_step) >= 0) {
-            settling = false;
-            finish_move("Step move complete");
-        }
+    enum clock_state state = clock_state;
+    if (state == CLOCK_FAULT || state == CLOCK_LIMIT || state == CLOCK_STALE) {
+        if (state == CLOCK_FAULT) driver_fault = true;
+        disable_driver(state == CLOCK_FAULT ? "SS8812T fault" :
+                       state == CLOCK_LIMIT ? "Position counter limit" : "Motion supervision lost");
         return;
     }
+    if (state == CLOCK_DONE) {
+        if ((int32_t)(now - completed_at) >= (int32_t)Ticks_from_Us(20000))
+            finish_move("Step move complete");
+        return;
+    }
+    service_at = now;
+    if (state == CLOCK_OFF && (int32_t)(now - run_at) < 0) return;
 
     uint32_t elapsed = (now - ramp_at) / Ticks_from_Us(1000);
     if (elapsed) {
-        ramp_at = now;
+        ramp_at += elapsed * Ticks_from_Us(1000);
         if (elapsed > 10) elapsed = 10;
         unsigned change = acceleration * elapsed;
-        unsigned desired = target;
+        unsigned desired = direction == requested_direction ? target : 0;
         unsigned whole_speed = speed / 1000;
         if (mode == FINITE && whole_speed * whole_speed / (2 * acceleration) >= pulses_left)
             desired = 0;
         if (speed < desired) speed += change > desired - speed ? desired - speed : change;
         else speed -= change > speed - desired ? speed - desired : change;
-        if (mode == BRAKING && speed <= floor_speed) {
-            finish_move("Jog release complete");
-            return;
+        if (speed <= floor_speed) {
+            if (mode == BRAKING) {
+                finish_move("Jog release complete");
+                return;
+            }
+            if (direction != requested_direction) {
+                // Ramp down before reversing a live jog. Never invert a fast phase train.
+                TIM2->DMAINTENR = 0;
+                TIM2->INTFR = 0;
+                if (clock_state != CLOCK_RUN && clock_state != CLOCK_OFF) return;
+                clock_halt(CLOCK_OFF);
+                direction = requested_direction;
+                run_at = ramp_at = now + Ticks_from_Us(10000);
+                speed = floor_speed;
+                return;
+            }
         }
     }
-    if ((int32_t)(now - next_step) < 0) return;
-    if ((direction > 0 && position == INT32_MAX) || (direction < 0 && position == INT32_MIN)) {
-        disable_driver("Position counter limit");
-        return;
-    }
-    position += direction;
-    bridge_phase(position);
     unsigned rate = speed > floor_speed ? speed : floor_speed;
-    next_step = now + Ticks_from_Us(1000000000u / rate);
-    if (mode == FINITE && !--pulses_left) {
-        settling = true;
-        next_step = now + Ticks_from_Us(20000);
-    }
+    rate_x3 = rate >= MAX_RATE ? MAX_RATE_X3 : rate * 3u;
+    if (state == CLOCK_OFF) clock_start(CLOCK_RUN);
 }
 
 static void transmit(void)
@@ -195,7 +209,7 @@ static void telemetry(void)
     tx_length = mini_snprintf(tx, sizeof(tx),
         "{\"type\":\"telemetry\",\"protocol\":3,\"board_id\":\"ch32x035_ss8812t_nema17\","
         "\"board\":\"NEMA17\",\"device_name\":\"NEMA17\",\"device_id\":\"ch17-%08x%08x%08x\","
-        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"0.3.0\","
+        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"0.4.0\","
         "\"temperature_c\":%s,\"sensor_error\":%s,\"driver_fault_asserted\":%s,\"led_color\":\"%s\","
         "\"protected_rail_voltage_v\":null,\"pwr_vbus_v\":%s,\"pd_voltage_requested\":%u,\"motor_power_ready\":%s,"
         "\"pd_state\":%u,\"pd_source_profiles\":%u,"
@@ -207,7 +221,7 @@ static void telemetry(void)
         "\"song_playing\":%s,\"song_note\":%u,"
         "\"capabilities\":{\"song_supported\":true,\"song_format\":\"u16le-hz-u16le-ms\",\"song_max_bytes\":192,"
         "\"buzzer_hz\":%u,\"resolutions\":{\"full\":1,\"half\":2,\"quarter\":4},"
-        "\"full_steps_per_revolution\":200,\"min_speed_sps\":1,\"max_speed_sps\":%u,\"max_steps\":%u,"
+        "\"full_steps_per_revolution\":%u,\"min_speed_sps\":1,\"max_speed_sps\":%u.%03u,\"max_speed_rpm\":%u,\"max_steps\":%u,"
         "\"start_below_c\":60,\"shutdown_c\":75,\"heartbeat_timeout_ms\":1500,"
         "\"pd_voltages\":[9,12,15,20],\"pd_override_above_v\":9,\"pd_settle_ms\":2200,\"protected_rail_voltage_supported\":false,"
         "\"current_measurement_supported\":false,\"bootloader_supported\":true,\"identify_led_supported\":true,"
@@ -227,7 +241,8 @@ static void telemetry(void)
         mode == TRACKING ? decimal(goal, tracking.goal, HW_RESOLUTION) : "null", stop_reason,
         boolean(frequency != 0), boolean(buzzer_levels == 3), frequency, boolean(thermal_alarm),
         boolean(pd_alarm_active), (pd_waiting || pd_fault == PD_OK) ? "none" : pd_fault == PD_MISSING ? "disconnected" : "negotiation",
-        boolean(song_length != 0), song_length ? song_index + 1 : 0, BUZZER_HZ, MAX_SPEED, MAX_STEPS);
+        boolean(song_length != 0), song_length ? song_index + 1 : 0, BUZZER_HZ, FULL_STEPS,
+        MAX_RATE / 1000u, MAX_RATE % 1000u, MAX_RPM, MAX_STEPS);
     tx_offset = 0;
 }
 
@@ -243,8 +258,9 @@ static void driver_status(unsigned id)
 {
     tx_length += mini_snprintf(tx + tx_length, sizeof(tx) - tx_length,
         "{\"type\":\"ack\",\"id\":%u,\"ok\":true,\"gpio_b\":%u,\"fault_n\":%s,"
-        "\"peak_setpoint_ma\":%u}\n",
-        id, bridge_pins(), boolean(bridge_healthy()), mode == IDLE || tracking_idle() ? 0u : 396u);
+        "\"peak_setpoint_ma\":%u,\"phase_clock_ok\":%s,\"phase_probe_cycles\":%u}\n",
+        id, bridge_pins(), boolean(bridge_healthy()), mode == IDLE || tracking_idle() ? 0u : 396u,
+        boolean(clock_ok), (unsigned)probe_cycles);
 }
 
 struct field { const char *key, *value; unsigned key_len, value_len; bool quoted; };
@@ -382,9 +398,13 @@ static const char *start_move(const struct request *request, bool jog)
     int selected_accel = number(request, "acceleration_sps2", 1000, 400000);
     int steps = finite ? number(request, "steps", 1, 0) : 1;
     int sign = number(request, "direction", 1, 0);
-    if (!factor || (sign != 1 && sign != -1) || selected_speed < 1000 || selected_speed > MAX_SPEED * 1000 ||
+    // Protocol speed is in selected increments/s. Enforce the same shaft
+    // limit at each resolution, rounding to the nearest 0.001 increment/s.
+    int max_selected = (int)((MAX_RPM * FULL_STEPS * factor * 1000u + 30u) / 60u);
+    if (!factor || (sign != 1 && sign != -1) || selected_speed < 1000 || selected_speed > max_selected ||
         selected_accel < 10000 || selected_accel > 4000000 || steps < 1 || steps > MAX_STEPS ||
         matches(find_field(request, "defer"), "true", false)) return "Invalid motion settings";
+    if (!clock_ok) return "Motion timer self-test failed";
     if (!heartbeat_current(funSysTick32())) return "Browser heartbeat required";
     if (!board_pd_ready(vm_mv)) return "USB-PD motor supply is not ready";
     if (!temperature_ok || temperature >= 6000) return "Temperature is unavailable or too high to start";
@@ -398,20 +418,25 @@ static const char *start_move(const struct request *request, bool jog)
         }
     }
     unsigned multiplier = HW_RESOLUTION / factor;
-    target = selected_speed * multiplier;
-    floor_speed = target < 16000 ? target : 16000;
-    acceleration = (unsigned)selected_accel * multiplier / 1000;
+    unsigned next_target = (unsigned)selected_speed * multiplier;
+    // Normalize both rounded and truncated forms of the 800 RPM endpoint.
+    if (next_target >= MAX_RATE - 3u) next_target = MAX_RATE;
+    floor_speed = next_target < 16000 ? next_target : 16000;
+    unsigned next_accel = (unsigned)selected_accel * multiplier / 1000;
+    // A much lower slider value must not stretch braking to many seconds.
+    if (starting || next_target >= speed || next_accel > acceleration) acceleration = next_accel;
+    target = next_target;
     hold_at_end = matches(find_field(request, "hold_position"), "true", false);
-    pulses_left = (unsigned)steps * multiplier;
-    if (starting || direction != sign) {
+    requested_direction = sign;
+    if (starting) {
+        pulses_left = finite ? (unsigned)steps * multiplier : 0;
+        direction = sign;
         speed = floor_speed;
-        next_step = funSysTick32() + Ticks_from_Us(10000);
+        run_at = ramp_at = funSysTick32() + Ticks_from_Us(10000);
     }
-    direction = sign;
-    ramp_at = funSysTick32();
     stop_reason = "";
     mode = finite ? FINITE : CONTINUOUS;
-    update_led(ramp_at);
+    update_led(funSysTick32());
     return NULL;
 }
 
@@ -530,6 +555,7 @@ int main(void)
     SystemInit();
     funGpioInitAll();
     bridge_init();
+    clock_init();
     board_io_init();
     USBFSSetup();
     AFIO->CTLR = (AFIO->CTLR & ~(UDP_PUE_MASK | UDM_PUE_MASK)) |

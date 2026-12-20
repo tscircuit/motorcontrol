@@ -6,6 +6,7 @@ export interface Capabilities {
   full_steps_per_revolution?: number;
   min_speed_sps?: number;
   max_speed_sps?: number | null;
+  max_speed_rpm?: number;
   max_steps?: number;
   start_below_c?: number;
   shutdown_c?: number;
