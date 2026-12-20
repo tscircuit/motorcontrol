@@ -97,7 +97,7 @@ PD voltage request is reported separately in `pd_voltage_requested`.
 
 ## CH32 NEMA17 speed
 
-On the CH32X035 and SS8812T, firmware v0.4.0 advertises `capabilities.max_speed_rpm` of 800 for jog, spin and finite moves. The `speed_sps` field uses increments of the selected resolution. Apply both the mechanical ceiling and the absolute `max_speed_sps` limit. Convert with `rpm × full_steps_per_revolution × resolution_factor / 60`, rounded to the nearest 0.001. Older firmware reports only its increment limit.
+On the CH32X035 and SS8812T, firmware versions from v0.4.0 onward advertise `capabilities.max_speed_rpm` of 800 for jog, spin and finite moves. The `speed_sps` field uses increments of the selected resolution. Apply both the mechanical ceiling and the absolute `max_speed_sps` limit. Convert with `rpm × full_steps_per_revolution × resolution_factor / 60`, rounded to the nearest 0.001. Older firmware reports only its increment limit.
 
 | Resolution | Increments per revolution | Maximum speed (increments/s) | Shortest nominal ramp to 800 RPM |
 | --- | ---: | ---: | ---: |
@@ -108,6 +108,16 @@ On the CH32X035 and SS8812T, firmware v0.4.0 advertises `capabilities.max_speed_
 Acceleration is still limited to 4000 selected increments/s². Short moves may begin braking before reaching the requested rate. Reversing a jog decelerates before changing direction. `decelerate` ramps down. `stop` releases the bridge immediately. The separate position tracking controller keeps its 200 full steps/s limit.
 
 The driver advances in quarter steps in all three modes. The timer probe at startup runs with the bridge disabled. The `driver_status` reply includes `phase_clock_ok` and `phase_probe_cycles` for 320 intervals, nominally 1,440,000 cycles at 48 MHz. A failed probe blocks jog, spin and finite moves. These values and the step counter cannot confirm shaft speed or missed steps.
+
+Firmware v0.4.1 adds three diagnostic fields to `driver_status`. Reading them does not renew the heartbeat.
+
+| Field | Meaning |
+| --- | --- |
+| `max_report_us` | Longest time spent building a telemetry frame since boot, in microseconds. Excludes USB transmission. |
+| `max_motion_gap_us` | Longest interval observed between foreground checks while the phase timer was running, in microseconds. Resets at the start of a new jog, spin or finite move. |
+| `supervision_trips` | Number of times since boot that the timer stopped the bridge due to a foreground delay over 5 ms, a lost USB configuration or an expired heartbeat. |
+
+The timer can stop the bridge before the foreground records the final gap. Check the trip count as well as the reported intervals. Motorcontrol sends a heartbeat every 400 ms while the tab is visible. The firmware timeout is 1.5 seconds. Status requests alone do not keep the motor running.
 
 ## CH32 NEMA17 USB-PD
 

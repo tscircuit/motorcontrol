@@ -11,7 +11,14 @@ static struct { uint32_t CTLR, PCFR1; } afio;
 #define Ticks_from_Us(us) ((us) * 48u)
 #define ESIG (&chip_id)
 #define AFIO (&afio)
-#define mini_snprintf snprintf
+// Count bytes processed by the slow per-character formatter. Simulated
+// SysTick alone cannot reveal a long synchronous formatting operation.
+static unsigned formatted_bytes;
+static int count_formatted(int n) {
+    if (n > 0) formatted_bytes += (unsigned)n;
+    return n;
+}
+#define mini_snprintf(...) count_formatted(snprintf(__VA_ARGS__))
 
 #define SystemInit() ((void)0)
 #define funGpioInitAll() ((void)0)

@@ -8,4 +8,5 @@ static uint8_t endpoint[64];
 enum { UDP_PUE_MASK, UDM_PUE_MASK, USB_PHY_V33, UDP_PUE_1K5, USB_IOEN };
 #define USBFSSetup() ((void)0)
 #define USBFS_GetEPBufferIfAvailable(ep) endpoint
-static int USBFS_SendEndpoint(int ep, unsigned count) { return 0; }
+static int endpoint_result;
+static int USBFS_SendEndpoint(int ep, unsigned count) { return endpoint_result; }
