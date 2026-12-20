@@ -34,8 +34,8 @@ static void power_requested(uint32_t now)
 {
     request_at = now;
     pd_waiting = true;
-    // The CH board offers one motor voltage. Preserve the previous fault
-    // across retries until we see actual recovery or a different failure.
+    // Keep the alarm latched across retries, but clear stale fault telemetry
+    // while the new contract is pending.
 }
 
 static unsigned pd_tone(uint32_t now)

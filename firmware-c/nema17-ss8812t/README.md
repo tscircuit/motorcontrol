@@ -1,6 +1,15 @@
 # NEMA17 CH32X035G8R6 and SS8812T
 
-This native firmware adds protocol 3 tracking to the [0.1.2 bench controller](https://github.com/tscircuit/usb-pd-motherboard/tree/b74339aae5357cf71732b8d2f64d60efeb970220/examples/knob/controller) for the [v0.6.3 PCB](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#pcb). Version 0.2.0 is a development build. It targets this CH32 and driver only. The RP2040 builds and their updater images are unchanged.
+Version 0.3.0 targets the CH32X035G8R6 and SS8812T on the [v0.6.3 NEMA17 PCB](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#pcb). It keeps the v0.2.0 tracking API and adds four fixed USB-PD voltage modes. It uses the WCH bootloader. The RP2040 updater images are unchanged.
+
+## Power and installation
+
+**Check the actual assembly before powering it.** The reference PWR connector [C2765186](https://www.lcsc.com/product-detail/C2765186.html) is listed at 5 V, below every motor mode, including 9 V. The [SS8812T operating range](https://www.leadpoweric.com/en/productshow20.html) applies to the chip. Verify the connector, protection parts, regulator dissipation and transient margins on the complete assembly. Exceeding ratings can cause overheating, fire or permanent damage.
+
+1. Stop the motor and disconnect PWR. Keep DATA connected. Use the serial command `{"cmd":"bootloader","id":1}` to enter the WCH loader, then close the port. For recovery with all power disconnected, hold BOOT while connecting DATA and release it.
+2. With only the intended WCH target present, check the chip and UID with `wchisp info`. For the correct CH32X035G8R6, run `wchisp flash nema17.bin` and check for `Verify OK`. The step counter resets on reboot.
+3. Check `status` on the DATA port at 115200 baud. Look for board ID `ch32x035_ss8812t_nema17`, firmware `0.3.0`, disabled outputs, no active voltage request, and the expected temperature. Keep PWR disconnected until its rating is established.
+4. On [Motorcontrol](https://motorcontrol.tscircuit.com/), open the motor’s menu and choose **Motor voltage**. A selection requests power immediately. The default for the first move is 9 V. Each 12, 15 or 20 V request needs a new warning acknowledgement and the exact fixed profile from the charger. See the [voltage protocol](../../docs/protocol.md#ch32-nema17-usb-pd). Stop disables the motor bridge. Disconnect PWR to remove power from the input.
 
 ## Build
 
@@ -12,7 +21,7 @@ make -C firmware-c/nema17-ss8812t
 scripts/test_native.sh
 ```
 
-The result is `nema17.bin`. Native tests simulate time, GPIO and USB. Physical motion, tuning and the power path need board testing. The bench controller has a replacement power socket. Check the fitted power path before any 9 V trial. Do not assume other assemblies match it.
+The result is `nema17.bin`. Native tests simulate time, GPIO and USB. Physical motion, tuning and the power path need board testing. The tests do not certify the board for any supply voltage.
 
 ## Track a potentiometer
 
@@ -28,4 +37,4 @@ int target_quarters = origin_quarters +
 
 Send `target_quarters / 4.0` as `target_full_steps`. Apply the knob noise filter before converting. Keep at most one update awaiting acknowledgement, replacing any pending sample with the newest value. Acknowledge receipt independently of arrival at the goal. On stale input, a fault or a rejected update, stop and end the heartbeat. With a healthy heartbeat the controller can finish the last accepted move even if no more setpoints arrive.
 
-The motherboard's current 0.1.2 client checks the exact firmware version and sends finite moves. It needs a matching client update before hardware use. The board is open loop at the shaft. If it slips or is moved while the coils are released, re-establish the reference.
+Update any client that checks for an exact older firmware version before using it with this build. The board is open loop at the shaft. If it slips or is moved while the coils are released, re-establish the reference.

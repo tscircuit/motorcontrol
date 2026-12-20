@@ -3,12 +3,7 @@
 
 #define USBPD_IMPLEMENTATION
 #include "../nema8/vendor/ch32fun/examples_x035/usbpd_sink/usbpd.h"
-static unsigned requested;
-static bool sent;
-static bool accepted;
-static const char *pd_error;
-static uint32_t requested_at;
-static uint32_t last_pd_tick;
+#include "pd.h"
 
 void board_led(uint8_t r, uint8_t g, uint8_t b)
 {
@@ -104,76 +99,4 @@ bool board_temperature(int *centic)
         }
     }
     return false;
-}
-
-bool board_pd_request(unsigned volts)
-{
-    if (volts != 9) return false;
-    requested = volts;
-    sent = accepted = false;
-    pd_error = NULL;
-    requested_at = SysTick->CNT;
-    return true;
-}
-
-unsigned board_pd_requested(void) { return requested; }
-const char *board_pd_error(void) { return pd_error; }
-unsigned board_pd_state(void) { return USBPD_GetState(); }
-unsigned board_pd_source_profiles(void) { return USBPD_GetCapabilities(NULL); }
-
-bool board_power_detached(int vm_mv)
-{
-    // Check both CC lines as well as the
-    // divider and negotiation state before entering the ROM bootloader.
-    return vm_mv >= 0 && vm_mv < 1000 && !accepted && USBPD_GetState() == eSTATE_IDLE &&
-           !board_pd_source_profiles() && GetActiveCCLine() == eUSBPD_CCNONE;
-}
-
-bool board_pd_ready(int vm_mv)
-{
-    // Measure the upstream supply before the series diode.
-    return accepted && vm_mv >= (int)requested * 1000 - 300 &&
-           vm_mv <= (int)requested * 1000 + 500;
-}
-
-void board_pd_tick(int vm_mv)
-{
-    uint32_t now = SysTick->CNT;
-    if ((uint32_t)(now - last_pd_tick) < Ticks_from_Us(2000)) return;
-    last_pd_tick = now;
-    if (vm_mv < 3500 && (sent || accepted)) {
-        USBPD_Reset();
-        sent = accepted = false;
-        pd_error = "PWR disconnected";
-    }
-    // Listen for a source even if the ADC sees no power. Keep a higher-voltage
-    // request gated on a healthy default VBUS path at the PWR connector.
-    if (USBPD_SinkNegotiate() == eUSBPD_OK && vm_mv >= 3500 && requested && !pd_error) {
-        if (sent) {
-            accepted = true;
-        } else if (!(USBPD->CONTROL & PD_TX_EN)) {
-            USBPD_SPR_CapabilitiesMessage_t *caps;
-            size_t count = USBPD_GetCapabilities(&caps);
-            pd_error = "PWR supply does not offer the selected USB-PD voltage";
-            for (unsigned index = 0; index < count; ++index) {
-                const USBPD_SourcePDO_t *pdo = &caps->Source[index];
-                if (pdo->Header.PDOType != eUSBPD_PDO_FIXED ||
-                    pdo->FixedSupply.VoltageIn50mV != requested * 20 ||
-                    pdo->FixedSupply.MaxCurrentIn10mA < 50) continue;
-                // Wait for a new Accept/PS_RDY rather than accepting the initial 5 V contract.
-                s_instance.state = eSTATE_WAIT_ACCEPT;
-                if (USBPD_SelectPDO(index, 0) == eUSBPD_OK) {
-                    sent = true;
-                    pd_error = NULL;
-                }
-                break;
-            }
-        }
-    }
-    if (requested && !pd_error && !board_pd_ready(vm_mv) &&
-        (uint32_t)(now - requested_at) > Ticks_from_Us(4500000)) {
-        pd_error = vm_mv >= 3500 ? "USB-PD contract or motor rail voltage could not be verified" :
-                   board_pd_source_profiles() ? "USB-PD source detected but PWR voltage is missing on the motor rail" :
-                   "No USB-PD source or motor voltage detected on PWR";
-    }
 }

@@ -34,7 +34,7 @@ static uint8_t rx[RX_SIZE];
 static char line[RX_SIZE + 1];
 static unsigned used;
 static bool discard;
-static char tx[2304];
+static char tx[2560];
 static unsigned tx_length, tx_offset;
 
 static const char *boolean(bool value) { return value ? "true" : "false"; }
@@ -195,7 +195,7 @@ static void telemetry(void)
     tx_length = mini_snprintf(tx, sizeof(tx),
         "{\"type\":\"telemetry\",\"protocol\":3,\"board_id\":\"ch32x035_ss8812t_nema17\","
         "\"board\":\"NEMA17\",\"device_name\":\"NEMA17\",\"device_id\":\"ch17-%08x%08x%08x\","
-        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"0.2.0\","
+        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"0.3.0\","
         "\"temperature_c\":%s,\"sensor_error\":%s,\"driver_fault_asserted\":%s,\"led_color\":\"%s\","
         "\"protected_rail_voltage_v\":null,\"pwr_vbus_v\":%s,\"pd_voltage_requested\":%u,\"motor_power_ready\":%s,"
         "\"pd_state\":%u,\"pd_source_profiles\":%u,"
@@ -209,7 +209,7 @@ static void telemetry(void)
         "\"buzzer_hz\":%u,\"resolutions\":{\"full\":1,\"half\":2,\"quarter\":4},"
         "\"full_steps_per_revolution\":200,\"min_speed_sps\":1,\"max_speed_sps\":%u,\"max_steps\":%u,"
         "\"start_below_c\":60,\"shutdown_c\":75,\"heartbeat_timeout_ms\":1500,"
-        "\"pd_voltages\":[9],\"pd_settle_ms\":2200,\"protected_rail_voltage_supported\":false,"
+        "\"pd_voltages\":[9,12,15,20],\"pd_override_above_v\":9,\"pd_settle_ms\":2200,\"protected_rail_voltage_supported\":false,"
         "\"current_measurement_supported\":false,\"bootloader_supported\":true,\"identify_led_supported\":true,"
         "\"acceleration_supported\":true,\"min_acceleration_sps2\":10,\"max_acceleration_sps2\":4000,"
         "\"tracking_supported\":true,\"jog_update_supported\":true,\"deceleration_supported\":true,\"hold_position_supported\":true}}\n",
@@ -226,7 +226,7 @@ static void telemetry(void)
         decimal(steps, position, HW_RESOLUTION),
         mode == TRACKING ? decimal(goal, tracking.goal, HW_RESOLUTION) : "null", stop_reason,
         boolean(frequency != 0), boolean(buzzer_levels == 3), frequency, boolean(thermal_alarm),
-        boolean(pd_alarm_active), pd_fault == PD_OK ? "none" : pd_fault == PD_MISSING ? "disconnected" : "negotiation",
+        boolean(pd_alarm_active), (pd_waiting || pd_fault == PD_OK) ? "none" : pd_fault == PD_MISSING ? "disconnected" : "negotiation",
         boolean(song_length != 0), song_length ? song_index + 1 : 0, BUZZER_HZ, MAX_SPEED, MAX_STEPS);
     tx_offset = 0;
 }
@@ -339,6 +339,35 @@ static int number(const struct request *request, const char *key, int scale, int
 
 #include "tracking-command.h"
 
+// A single voltage-specific command, never an arm bit for a later request.
+// Accept only literal JSON integers, one command, and one true acknowledgement.
+static const char *request_power(const struct request *r, bool override)
+{
+    if (mode != IDLE) return "Stop the motor before changing voltage";
+    const struct field *v = find_field(r, "voltage");
+    unsigned volts = matches(v, "9", false) ? 9 : matches(v, "12", false) ? 12 :
+                     matches(v, "15", false) ? 15 : matches(v, "20", false) ? 20 : 0;
+    if (!volts) return "Choose 9, 12, 15 or 20 V";
+    if (volts > 9 && !override) return "Dangerous voltage requires OVERRIDE SAFETY CONTROLS";
+    if (override) {
+        if (volts == 9 || !matches(find_field(r, "accept_risk"), "true", false))
+            return "Explicit risk acceptance required for 12, 15 or 20 V";
+        if (!heartbeat_current(funSysTick32())) return "Heartbeat required for unsafe mode";
+        if (!temperature_ok || temperature >= 6000 || driver_fault || !bridge_healthy())
+            return "Check temperature and driver fault before unsafe mode";
+    }
+    unsigned expected = 2 + (find_field(r, "id") != NULL) + override;
+    if (r->count != expected || (find_field(r, "id") && number(r, "id", 1, -1) < 0))
+        return "Unexpected or duplicate power command field";
+    const char *error = board_pd_request(volts, vm_mv);
+    if (!error) {
+        if (!override) driver_fault = false;
+        power_requested(funSysTick32());
+        report_change = true;
+    }
+    return error;
+}
+
 static const char *start_move(const struct request *request, bool jog)
 {
     if (mode == TRACKING) return "Stop tracking first";
@@ -416,12 +445,9 @@ static void command(void)
             hold_at_end = matches(find_field(&request, "hold_position"), "true", false);
         } else if (mode == FINITE) error = "Motor is running a finite move";
     } else if (matches(cmd, "set_pd_voltage", true)) {
-        if (mode != IDLE) error = "Stop the motor before changing voltage";
-        else if (!board_pd_request((unsigned)number(&request, "voltage", 1, 0))) error = "Choose 9 V";
-        else {
-            driver_fault = false;
-            power_requested(funSysTick32());
-        }
+        error = request_power(&request, false);
+    } else if (matches(cmd, "OVERRIDE SAFETY CONTROLS", true)) {
+        error = request_power(&request, true);
     } else if (matches(cmd, "stop_song", true)) {
         silence();
     } else if (matches(cmd, "play_song", true) || matches(cmd, "beep", true)) {
@@ -519,7 +545,9 @@ int main(void)
         if (now - voltage_at >= Ticks_from_Us(2000)) {
             voltage_at = now;
             vm_mv = board_vm_mv();
-            board_pd_tick(vm_mv);
+            bool allow_high = USBFSCTX.USBFS_DevConfig && heartbeat_current(now) &&
+                              temperature_ok && temperature < 7500 && !driver_fault && bridge_healthy();
+            board_pd_tick(vm_mv, allow_high);
         }
         if (now - temperature_at >= Ticks_from_Us(250000)) {
             temperature_at = now;

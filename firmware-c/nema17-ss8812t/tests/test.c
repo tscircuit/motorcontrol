@@ -3,23 +3,15 @@
 #define main firmware_entry
 #include "../nema17.c"
 #undef main
-static unsigned pwm, requested, profiles;
+static unsigned pwm;
+#include "pd-transport.h"
 static bool level;
 void board_buzzer(unsigned hz) { pwm = hz; }
 bool board_buzzer_level(void) { return level; }
 void board_io_init(void) {}
 void board_led(uint8_t r, uint8_t g, uint8_t b) {}
 int board_vm_mv(void) { return 0; }
-bool board_power_detached(int mv) { return mv == 0; }
 bool board_temperature(int *c) { *c=2200; return true; }
-void board_pd_tick(int mv) {}
-bool board_pd_request(unsigned v) { if (v!=9) return false; requested=v; return true; }
-unsigned board_pd_requested(void) { return requested; }
-bool board_pd_ready(int mv) { return mv == 9000; }
-const char *board_pd_error(void) { return NULL; }
-unsigned board_pd_state(void) { return 0; }
-unsigned board_pd_source_profiles(void) { return profiles; }
-
 static void send_line(const char *s) {
     tx_length = tx_offset = 0;
     tx[0] = 0;
@@ -36,9 +28,11 @@ static void off(void) {
 #define BOOT "{\"cmd\":\"bootloader\"}"
 #include "sounds.h"
 #include "tracking.h"
+#include "power.h"
 int main(void) {
     temperature_ok = true;
     bridge_init();
+    power_tests();
     sound_tests();
     off();
     #define BEEP "{\"cmd\":\"beep\",\"id\":7}"
@@ -80,7 +74,8 @@ int main(void) {
     send_line(JOG);
     assert(strstr(tx,"supply is not ready"));
     off();
-    vm_mv=9000;
+    mock_supply();
+    contract(REQUEST, 9);
     send_line(BOOT);
     assert(!rebooting);
     temperature=6000;
@@ -121,6 +116,7 @@ int main(void) {
     assert(strstr(tx,"-1.000"));
     send_line(JOG);
     vm_mv=0;
+    board_pd_tick(0, true);
     motion_tick(funSysTick32());
     off();
     send_line(BOOT);

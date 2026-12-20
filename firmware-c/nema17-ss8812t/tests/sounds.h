@@ -47,6 +47,8 @@ static void sound_tests(void)
     check_hz(start,4000,0);
     assert(!pd_alarm_active);
     vm_mv=9000;
+    pd.phase=PD_VERIFIED;
+    s_instance.state=eSTATE_PS_RDY;
     check_hz(start,4010,0);
     assert(pd_fault==PD_OK);
     vm_mv=0;
@@ -93,7 +95,8 @@ static void sound_tests(void)
     vm_mv=0;
     check_hz(start,230,220);
     assert(!song_length);
-    requested=0;
+    memset(&pd, 0, sizeof(pd));
+    USBPD_Reset();
     check_hz(start,235,0);
     assert(!pd_alarm_active);
     puts("PASS exact PD melody timing, timeout, retries, wrap, recovery, thermal priority and byte songs");

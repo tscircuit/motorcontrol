@@ -95,6 +95,48 @@ downstream of the eFuse and reverse-blocking diode. A valid zero represents a
 discharged rail. A missing or invalid INA226 sample gives `null`. The upstream
 PD voltage request is reported separately in `pd_voltage_requested`.
 
+## CH32 NEMA17 USB-PD
+
+The [CH32X035 and SS8812T firmware](../firmware-c/nema17-ss8812t) v0.3.0 advertises `board_id: "ch32x035_ss8812t_nema17"`, `capabilities.pd_voltages: [9,12,15,20]` and `capabilities.pd_override_above_v: 9`. These are firmware choices. The attached supply must offer the selected fixed PDO at 500 mA or more. No PPS or nearby-voltage substitution is used.
+
+**Dangerous.** The reference PWR socket [C2765186](https://www.lcsc.com/product-detail/C2765186.html) is listed for 5 V. Check the entire fitted power path even for the 9 V default. Overvoltage can cause overheating, permanent damage or fire. Changing the contract applies voltage at the input while the motor is stopped.
+
+* Start stopped, with holding and tracking off. The controller boots without a motor-voltage request. For 9 V send `{"cmd":"set_pd_voltage","voltage":9,"id":10}`.
+* Above 9 V, obtain explicit acceptance for **each** request. Send `{"cmd":"heartbeat"}` and keep sending it every 400 ms while using this mode. With PWR connected and the initial contract ready, one example for a rated assembly is `{"cmd":"OVERRIDE SAFETY CONTROLS","voltage":12,"accept_risk":true,"id":11}`. Use 12, 15 or 20 as an integer. The command requests that voltage once. It never unlocks subsequent requests. Temperature must be valid and below 60 °C, with no driver fault.
+* Check the matching acknowledgement, then wait for fresh telemetry with both the requested `pd_voltage_requested` and `motor_power_ready: true`. The controller waits for PD completion and checks measured PWR VBUS within −0.30/+0.50 V of the target. `pwr_vbus_v` measures upstream of the fuse and diode. It cannot establish downstream continuity or winding current. If verification fails, inspect `power_error` and measured VBUS. An earlier contract may remain if a new request is rejected.
+* A 1.5 s heartbeat timeout, USB deconfiguration, supply loss, sensor fault, driver fault or 75 °C shutdown inhibits motion. On loss of permission for an elevated contract the firmware attempts to request the default 5 V where the PD state permits. The charger can keep VBUS high. Disconnect PWR to remove input power. A new elevated request always requires separate acceptance.
+* The override leaves bridge current, temperature, voltage, driver fault and motion checks in place. It does not move the motor. Use `{"cmd":"stop","id":12}` to release the coils. Stop alone does not disconnect PWR.
+
+## Position tracking
+
+The [CH32X035 and SS8812T NEMA17](../firmware-c/nema17-ss8812t) advertises `capabilities.tracking_supported`. Check that flag before using this mode. Set gains and limits before starting. Stop before changing gains.
+
+Use a stopped motor with verified motor power and a fresh heartbeat. Keep sending heartbeats throughout tracking, including while idle. The example assumes the current position is zero. Send one JSON object per line and check the matching acknowledgement before sending the next target.
+
+```jsonl
+{"cmd":"heartbeat"}
+{"cmd":"start","id":21,"mode":"tracking","target_full_steps":0,"kp":16,"ki":0,"kd":0.08,"speed_sps":150,"acceleration_sps2":1200}
+{"cmd":"track","id":22,"target_full_steps":12.5}
+{"cmd":"track","id":23,"target_full_steps":14.75}
+{"cmd":"track","id":24,"target_full_steps":-2.25}
+{"cmd":"stop","id":25}
+```
+
+| Field | Accepted values | Default |
+| --- | --- | --- |
+| `target_full_steps` | Absolute step counter from −100000 to 100000, multiples of 0.25 | Required |
+| `kp` | 0.1–64 per second | 16 |
+| `ki` | 0–64 per second squared | 0 |
+| `kd` | 0–1, dimensionless | 0.08 |
+| `speed_sps` | 1–200 full steps/s | 150 |
+| `acceleration_sps2` | 10–4000 full steps/s², whole numbers | 1200 |
+
+Use plain decimal numbers with at most three fractional digits. The start command sets gains and motion limits for one session. Each `track` replaces the pending target and keeps the velocity ramp. The acknowledgement means the target was accepted. Telemetry reports `motion_mode: "tracking"`, `target_full_steps` and `position_full_steps`. The latter counts commanded quarter steps. There is no encoder feedback or missed-step correction.
+
+The nominal 1 ms loop computes velocity from step error, a bounded integral and a filtered derivative of the generated steps. The integral defaults to zero. Braking and acceleration limits apply through reversals, so the motor may continue briefly in the old direction. Targets are software coordinates and do not establish physical travel limits.
+
+At the goal the driver holds for two seconds, then releases the coils while staying in tracking mode. A different target wakes it. Stop, heartbeat expiry (1.5 s), USB loss, power loss, a driver fault or thermal shutdown ends the session. Subsequent updates cannot restart it. The host must stop on loss of its position source.
+
 ## DRV8825 RGB / USB-PD additions (protocol 3)
 
 `capabilities.led_colors` and `capabilities.pd_voltages` advertise controls; absent/empty fields leave older boards unchanged.
