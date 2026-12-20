@@ -114,6 +114,8 @@ export class MotorDevice {
   private closing = false;
   private firstFrame: (() => void)[] = [];
   private settingsLoaded = false;
+  // Only the current live contract may be used. Never replay an override from storage.
+  private confirmedVoltage: number | null = null;
   private askedForIdentity = false;
 
   constructor(private host: DeviceHost) {}
@@ -125,6 +127,18 @@ export class MotorDevice {
   get name(): string { return this.kind === "nema8" ? "NEMA8" : this.settings.displayName || this.last?.device_name || this.board.label; }
   get isCh32(): boolean { return this.kind === "nema8" || this.last?.firmware === "native-c-ch32"; }
   get caps(): Capabilities { return this.last?.capabilities ?? {}; }
+  get guardedPower(): boolean {
+    return this.last?.board_id === "ch32x035_ss8812t_nema17" && this.caps.pd_override_above_v === 9;
+  }
+  get selectedVoltage(): number | null {
+    if (this.guardedPower) return this.last?.motor_power_ready ? this.last.pd_voltage_requested ?? null : 9;
+    return motorVoltage(this.caps.pd_voltages, this.settings.voltage, this.board.defaultVoltage);
+  }
+  get canChangePower(): boolean {
+    return this.live && !this.closing && !this.lost && !this.powering && !this.pumping &&
+      !this.desired && !this.moveActive && !this.last?.motor_enabled && !this.last?.motor_holding &&
+      this.last?.motion_mode === "stopped";
+  }
   get live(): boolean { return !!this.port && this.seen > 0 && this.host.now() - this.seen < LIVE_MS; }
   get nema8Pending(): Nema8Command | null { return this.nema8Action?.command ?? null; }
   get canJogNema8(): boolean {
@@ -235,7 +249,7 @@ export class MotorDevice {
     this.key = previous.key;
     this.temperatures = previous.temperatures;
     this.currents = previous.currents;
-    this.settings = previous.settings;
+    this.settings = this.guardedPower ? { ...previous.settings, voltage: null } : previous.settings;
     this.settingsLoaded = true;
     this.update = previous.update;
   }
@@ -284,6 +298,8 @@ export class MotorDevice {
     else if ([1, 2, 3].includes(data.protocol as number)) this.kind = "stepper";
     else return;
     const merged: Telemetry = data.compact ? { ...this.last, ...data } : data;
+    if (!merged.motor_power_ready || merged.pd_voltage_requested !== this.confirmedVoltage ||
+        merged.device_id !== this.id) this.confirmedVoltage = null;
     this.last = merged;
     this.seen = this.host.now();
     if (!this.settingsLoaded && merged.device_id) this.loadSettings();
@@ -450,6 +466,7 @@ export class MotorDevice {
     } catch { /* closing a vanished port */ }
     finally {
       this.port = null;
+      this.confirmedVoltage = null;
       this.closing = false;
       this.resetMotion();
       for (const waiting of this.pending.values()) {
@@ -489,6 +506,7 @@ export class MotorDevice {
       if (!["jog", "step", "spin"].includes(s.mode)) s.mode = defaultSettings.mode;
       if (!(s.rampSeconds > 0)) s.rampSeconds = defaultSettings.rampSeconds;
       s.keys = validKeys(s.keys);
+      if (this.guardedPower) s.voltage = null;
       this.settings = s;
     } catch { /* unreadable storage keeps the defaults */ }
   }
@@ -496,6 +514,7 @@ export class MotorDevice {
   updateSettings(patch: Partial<MotorSettings>): void {
     const previous = this.settings;
     this.settings = { ...previous, ...patch };
+    if (this.guardedPower) this.settings.voltage = null;
     try { if (this.id) this.host.storage?.setItem(this.storageKey, JSON.stringify(this.settings)); } catch { /* private mode */ }
     if (patch.mode !== undefined && patch.mode !== previous.mode && this.desired) void this.stop();
     else if (patch.hold === false && this.last?.motor_holding) void this.stop();
@@ -503,7 +522,20 @@ export class MotorDevice {
     this.host.changed();
   }
 
-  async setVoltage(voltage: number): Promise<void> {
+  async setVoltage(voltage: number, acceptRisk = false): Promise<void> {
+    if (this.guardedPower) {
+      if (!this.canChangePower) return this.fail("Stop the motor before changing voltage.");
+      if (!this.caps.pd_voltages?.includes(voltage)) return this.fail("Unsupported voltage.");
+      if (voltage > 9 && !acceptRisk) return this.fail("Confirm unsafe mode in Motor voltage first.");
+      try {
+        await this.requestPower(voltage, acceptRisk);
+        this.confirmedVoltage = voltage;
+        this.error = null;
+        this.host.notify("success", `${this.name}: PWR verified at ${voltage} V.`, this.key + ":power");
+      } catch (error) { this.fail((error as Error).message); }
+      this.host.changed();
+      return;
+    }
     this.updateSettings({ voltage });
     const d = this.last;
     if (!this.live || !d?.motor_power_ready || d.pd_voltage_requested === voltage) return;
@@ -551,6 +583,7 @@ export class MotorDevice {
 
   /** An arrow went down, from a pointer or the keyboard. */
   arrowDown(direction: 1 | -1): void {
+    if (this.guardedPower && this.powering) return;
     const mode = this.settings.mode;
     if (mode === "jog") this.drive(direction);
     else if (mode === "spin") this.drive(this.desired === direction ? 0 : direction);
@@ -652,8 +685,12 @@ export class MotorDevice {
     const d = this.last!, c = this.caps;
     if (this.resting && d.temperature_c! >= (c.start_below_c ?? 60))
       throw Error("Too warm to start. Let the motor cool down first.");
-    if (d.motor_power_ready) return;
-    const voltage = motorVoltage(c.pd_voltages, this.settings.voltage, this.board.defaultVoltage);
+    if (d.motor_power_ready) {
+      if (this.guardedPower && d.pd_voltage_requested !== 9 && d.pd_voltage_requested !== this.confirmedVoltage)
+        throw Error("Confirm the active voltage in Motor voltage or return to 9 V.");
+      return;
+    }
+    const voltage = this.selectedVoltage;
     if (voltage === null) {
       if (d.motor_power_ready === false) throw Error(this.powerFault || d.power_error || "Motor power is not ready. Check the supply on the PWR port.");
       return; // older firmware does not report motor power
@@ -663,23 +700,36 @@ export class MotorDevice {
 
   /** Ask the USB-C supply for the motor voltage and wait until the board says
    *  the rail is usable. */
-  private async requestPower(voltage: number): Promise<void> {
+  private async requestPower(voltage: number, acceptRisk = false): Promise<void> {
+    const guarded = this.guardedPower, high = guarded && voltage > 9;
+    if (high && !acceptRisk) throw Error("Confirm unsafe mode in Motor voltage first.");
+    const generation = this.motionGeneration;
+    const port = this.port;
     const help = `Couldn't get ${voltage} V for the motor. Plug a USB-C PD charger into the PWR port.`;
     this.powering = true;
     this.host.changed();
     try {
       try {
-        await this.send("set_pd_voltage", { voltage });
+        if (high) {
+          await this.send("heartbeat", {}, false);
+          if (generation !== this.motionGeneration || port !== this.port || !this.live || this.closing)
+            throw Error("Voltage request cancelled.");
+          await this.send("OVERRIDE SAFETY CONTROLS", { voltage, accept_risk: true });
+        } else await this.send("set_pd_voltage", { voltage });
       } catch (error) {
+        if (guarded) throw Error(`${voltage} V request failed. ${(error as Error).message}`);
         throw Error(`${help} (${(error as Error).message})`);
       }
-      await this.send("status").catch(() => {});
+      if (guarded) await this.send("status");
+      else await this.send("status").catch(() => {});
       const settle = this.caps.pd_settle_ms ?? 2000;
       const deadline = this.host.now() + settle + 6000;
       let armed = false;
       for (;;) {
         const d = this.last!;
         if (!this.port) throw Error("Unplugged while powering up.");
+        if (guarded && (generation !== this.motionGeneration || port !== this.port || !this.live))
+          throw Error("Power verification interrupted. Check PWR.");
         if (d.motor_power_ready && d.pd_voltage_requested === voltage) return;
         const fault = this.powerFault;
         if (fault) throw Error(`${help} (${fault})`);
@@ -693,7 +743,7 @@ export class MotorDevice {
         await sleep(100);
       }
     } finally {
-      this.powering = false;
+      if (!guarded || generation === this.motionGeneration) this.powering = false;
       this.host.changed();
     }
   }

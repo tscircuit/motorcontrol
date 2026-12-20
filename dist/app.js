@@ -175,8 +175,8 @@ function updateHardware(){
  if(key!==hardwareKey){
   const options=(values,label)=>values.map(value=>{const o=document.createElement('option');o.value=value;o.textContent=label(value);return o;});
   $('ledColor').replaceChildren(...options(c.led_colors?.length?['auto',...c.led_colors]:[],v=>v==='auto'?'Automatic status':v));
-  $('pdVoltage').replaceChildren(...options(c.pd_voltages||[],v=>`${v} V${v===5?' · motor disabled':''}`));
-  $('pdVoltage').value=last?.pd_voltage_requested||5;
+  $('pdVoltage').replaceChildren(...options(c.pd_voltages||[],v=>`${v} V${v===5?' · motor disabled':BoardControls.dangerousVoltage(last,v)?' · Dangerous':''}`));
+  $('pdVoltage').value=last?.pd_voltage_requested||c.pd_voltages?.[0]||5;
   hardwareKey=key;
  }
  $('hardwareStatus').textContent=`LED: ${last?.led_color||'—'} · ${last?.pd_request_sent===false?'No software voltage request sent':'Requested motor supply: '+(last?.pd_voltage_requested??'—')+' V'}${last?.motor_power_ready?' · ready':' · '+BoardControls.powerText(last||{})}${c.pd_power_good_supported?` · POWER_GOOD ${last.pd_power_good?'high':'low'} · Measured PD ${Number.isFinite(last.pd_voltage_measured)?last.pd_voltage_measured.toFixed(2)+' V':'unavailable'}${last.pd_alarm_active?' · PD alarm sounding':''}`:''}`;
@@ -185,7 +185,7 @@ $('applyLed').addEventListener('click',async()=>{try{await send('set_led',{color
 $('applyPd').addEventListener('click',async()=>{
  const voltage=Number($('pdVoltage').value);
  try{
-  await BoardControls.requestVoltage('motor',voltage,send);
+  if(await BoardControls.requestVoltage('motor',voltage,send,last,heartbeat)===false)return;
   message(voltage===5?'5 V requested. Motor power off.':voltage+' V requested. Start when motor power is ready.');
  }catch(e){message(e.message);}
 });

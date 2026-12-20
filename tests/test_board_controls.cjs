@@ -131,6 +131,22 @@ async function test() {
   const pending = api.requestVoltage('X', 15, () => new Promise(resolve => { complete = resolve; }));
   api.disconnect('X'); receive(off); complete(); await pending;
   assert.equal(armCount(), 1);
+  const guarded = {...off, board_id:'ch32x035_ss8812t_nema17', capabilities:{pd_override_above_v:9,pd_voltages:[9,12,15,20]}};
+  const ask = volts => api.requestVoltage('Y',volts,send,guarded,()=>calls.push({cmd:'heartbeat'}));
+  calls.length=0;
+  let prompts=0;
+  sandbox.window.confirm=text=>{prompts++;assert.match(text,/Dangerous.*20 V/);return false;};
+  assert.equal(await ask(20),false);
+  assert.equal(calls.length,0);
+  sandbox.window.confirm=()=>{prompts++;return true;};
+  await ask(12);await ask(15);await ask(20);await ask(9);
+  assert.equal(prompts,4);
+  assert.deepEqual(calls.map(c=>c.cmd),[...[12,15,20].flatMap(()=>['heartbeat','OVERRIDE SAFETY CONTROLS','status']),'set_pd_voltage','status']);
+  assert.deepEqual(calls.filter(c=>c.fields?.accept_risk).map(c=>c.fields.voltage),[12,15,20]);
+  assert.equal(api.dangerousVoltage({...guarded,board_id:'rp2040_drv8825'},20),false);
+  assert.equal(api.dangerousVoltage(guarded,9),false);
+  await assert.rejects(ask(28),/Unsupported voltage/);
+  console.log('PASS dangerous-voltage confirmation, cancellation and legacy defaults');
   console.log('PASS automatic motor power, legacy cooldown, cancellation, current and fault controls');
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });

@@ -190,7 +190,8 @@ if(typeof document!=='undefined'){
   $('setPd'+label).onclick=async()=>{
    const voltage=Number($('pd'+label).value);
    try{
-    await BoardControls.requestVoltage(label,voltage,(cmd,fields)=>axes[label].send(cmd,fields));
+    const a=axes[label];
+    if(await BoardControls.requestVoltage(label,voltage,(cmd,fields)=>a.send(cmd,fields),a.last,()=>void a.send('heartbeat',{},false))===false)return;
     report(voltage===5?'5 V requested. Motor power off.':voltage+' V requested. Jog when motor power is ready.');
    }catch(e){report(e.message);}
   };
@@ -237,7 +238,7 @@ if(typeof document!=='undefined'){
  jog.update=()=>{render();void jog.tick(readSpeeds(),Object.fromEntries(labels.map(label=>[label,$('invert'+label).checked])),$('jogResolution').value);};
  for(const id of [...speedIds,'jogResolution',...labels.map(label=>'invert'+label)])$(id).onchange=()=>{if(id==='jogResolution')$(id).blur();jog.update();};
  setInterval(jog.update,16);
- setInterval(()=>{for(const a of Object.values(axes))if(a.port&&!jog.stopsPending&&(jog.key||jog.active||jog.returning||(jog.holdRequested&&a.last?.motor_holding&&jog.ready()))&&!document.hidden&&Date.now()-a.seen<1000)void a.send('heartbeat',{},false);},400);
+ setInterval(()=>{for(const a of Object.values(axes))if(a.port&&!jog.stopsPending&&(jog.key||jog.active||jog.returning||(jog.holdRequested&&a.last?.motor_holding&&jog.ready())||(a.last?.motion_mode==='stopped'&&BoardControls.dangerousVoltage(a.last,a.last.pd_voltage_requested)))&&!document.hidden&&Date.now()-a.seen<1000)void a.send('heartbeat',{},false);},400);
  for(const button of document.querySelectorAll('[data-arrow]')){button.addEventListener('pointerdown',e=>{e.preventDefault();if(jog.press(button.dataset.arrow))button.setPointerCapture(e.pointerId);});button.addEventListener('pointerup',()=>void jog.release(button.dataset.arrow));button.addEventListener('pointercancel',()=>void jog.stop());button.addEventListener('lostpointercapture',()=>void jog.release(button.dataset.arrow));}
  const stepNames={full:'Full step',half:'Half step (1/2)',quarter:'Quarter step (1/4)',eighth:'Microstep (1/8)',sixteenth:'Microstep (1/16)'};
  const stepName=name=>stepNames[name]||name;
@@ -250,8 +251,8 @@ if(typeof document!=='undefined'){
   if(a.hardwareKey!==key){
    const fill=(id,values,text)=>$(id+label).replaceChildren(...values.map(v=>{const o=document.createElement('option');o.value=v;o.textContent=text(v);return o;}));
    fill('led',c.led_colors?.length?['auto',...c.led_colors]:[],v=>v==='auto'?'Automatic status':v[0].toUpperCase()+v.slice(1));
-   fill('pd',c.pd_voltages||[],v=>`${v} V${v===5?' · motor disabled':''}`);
-   $('pd'+label).value=a.last?.pd_voltage_requested||5;
+   fill('pd',c.pd_voltages||[],v=>`${v} V${v===5?' · motor disabled':BoardControls.dangerousVoltage(a.last,v)?' · Dangerous':''}`);
+   $('pd'+label).value=a.last?.pd_voltage_requested||c.pd_voltages?.[0]||5;
    $('led'+label).value=a.last?.led_selection||'auto';
    a.hardwareKey=key;
   }

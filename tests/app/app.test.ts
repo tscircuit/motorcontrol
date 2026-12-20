@@ -563,3 +563,98 @@ test("ramp, microstepping, coil currents and the status light follow the motor",
   assert.deepEqual(errors(), []);
   await stop();
 });
+
+test("SS8812T never restores or automatically sends an unsafe power request", async t => {
+  const saved = new Map([["motorcontrol:motor:ch17-test", JSON.stringify({voltage: 20})]]);
+  const commands: { cmd: string; voltage?: number; accept_risk?: boolean }[] = [];
+  const telemetry = {
+    type: "telemetry", protocol: 3, board_id: "ch32x035_ss8812t_nema17", device_id: "ch17-test",
+    firmware: "native-c-ch32", firmware_version: "0.3.0", temperature_c: 21.5,
+    motor_power_ready: false, pd_voltage_requested: 0, motor_enabled: false, motion_mode: "stopped",
+    capabilities: { pd_voltages: [9, 12, 15, 20], pd_override_above_v: 9 },
+  };
+  let input!: ReadableStreamDefaultController<Uint8Array>;
+  const emit = (value: unknown) => input.enqueue(new TextEncoder().encode(JSON.stringify(value) + "\n"));
+  let reject = false;
+  const port: PortLike = {
+    getInfo: () => ({ usbVendorId: 0x1209, usbProductId: 0xd035 }), readable: null, writable: null,
+    async open() {
+      this.readable = new ReadableStream({ start(controller) { input = controller; emit(telemetry); } });
+      this.writable = new WritableStream({ write(bytes) {
+        const line = new TextDecoder().decode(bytes).trim();
+        if (line === "status") return emit(telemetry);
+        const c = JSON.parse(line);
+        commands.push(c);
+        if (c.cmd === "heartbeat") return;
+        if (c.cmd === "status") emit(telemetry);
+        if (c.cmd === "OVERRIDE SAFETY CONTROLS" || c.cmd === "set_pd_voltage") {
+          if (reject) return emit({ type: "ack", id: c.id, ok: false, error: "No fixed profile" });
+          telemetry.pd_voltage_requested = c.voltage;
+          telemetry.motor_power_ready = true;
+        }
+        emit({ type: "ack", id: c.id, ok: true });
+      } });
+    },
+    async close() { this.readable = this.writable = null; },
+  };
+  const store = new MotorStore({
+    serial: { async requestPort() { return port; } }, notify() {},
+    storage: { getItem: k => saved.get(k) ?? null, setItem: (k, v) => void saved.set(k, v) },
+  });
+  t.after(async () => { for (const d of store.devices) await store.remove(d); });
+  await store.add("nema17");
+  const device = store.devices[0]!;
+  await until(() => commands.length > 0);
+  assert.equal(device.guardedPower, true);
+  assert.equal(device.selectedVoltage, 9);
+  assert.equal(device.settings.voltage, null);
+  await device.setVoltage(20);
+  assert.match(device.error!, /Confirm unsafe mode/);
+  assert.deepEqual(commands.map(c => c.cmd), ["status"]);
+  for (const v of [12, 15, 20, 20]) {
+    commands.length = 0;
+    await device.setVoltage(v, true);
+    assert.deepEqual(commands.map(c => c.cmd), ["heartbeat", "OVERRIDE SAFETY CONTROLS", "status"]);
+    assert.equal(commands[1]?.voltage, v);
+    assert.equal(commands[1]?.accept_risk, true);
+    assert.equal(device.selectedVoltage, v);
+    assert.equal(device.error, null);
+    device.updateSettings({ rpm: 32 });
+    assert.equal(JSON.parse(saved.get("motorcontrol:motor:ch17-test")!).voltage, null);
+  }
+  commands.length = 0;
+  await device.setVoltage(12);
+  await device.setVoltage(28, true);
+  assert.equal(commands.length, 0);
+  reject = true;
+  await device.setVoltage(12, true);
+  assert.match(device.error!, /No fixed profile/);
+  assert.equal(device.selectedVoltage, 20);
+  reject = false;
+  await device.setVoltage(9);
+  assert.equal(device.selectedVoltage, 9);
+  assert.deepEqual(commands.slice(-2).map(c => c.cmd), ["set_pd_voltage", "status"]);
+  for (const motion_mode of ["tracking", "continuous", "braking", "steps"]) {
+    device.receive(JSON.stringify({...telemetry, motion_mode}));
+    commands.length = 0;
+    await device.setVoltage(12, true);
+    assert.equal(commands.length, 0);
+  }
+  device.receive(JSON.stringify({...telemetry, motor_holding: true}));
+  await device.setVoltage(15, true);
+  assert.equal(commands.length, 0);
+  // A board reappearing with an active high contract cannot move on an old preference.
+  device.receive(JSON.stringify({...telemetry, pd_voltage_requested: 20}));
+  device.arrowDown(1);
+  await until(() => !!device.error?.includes("Confirm the active voltage"));
+  assert.deepEqual(commands.map(c => c.cmd), ["stop"]);
+  device.receive(JSON.stringify({...telemetry, motor_power_ready: false, pd_voltage_requested: 20}));
+  device.updateSettings({ voltage: 20 });
+  assert.equal(device.selectedVoltage, 9);
+  commands.length = 0;
+  device.arrowDown(1);
+  await until(() => commands.some(c => c.cmd === "set_pd_voltage"));
+  assert.equal(commands[0]?.voltage, 9);
+  assert.ok(!commands.some(c => c.cmd === "OVERRIDE SAFETY CONTROLS"));
+  await device.stop();
+});

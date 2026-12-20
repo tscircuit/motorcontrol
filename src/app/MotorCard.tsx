@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { motorVoltage } from "./boards";
 import { CurrentChart } from "./CurrentChart";
 import { CURRENT_WINDOW_MS, rampPresets, type ControlMode, type MotorDevice } from "./device";
 import { firmwareState } from "./firmware";
@@ -97,7 +96,7 @@ function Choice({ label, hint, checked, disabled, onPick }: { label: string; hin
     <button type="button" className="menuChoice" aria-pressed={checked} disabled={disabled} onClick={onPick}>
       <svg viewBox="0 0 16 16" aria-hidden="true">{checked ? <path d="m3.5 8.5 3 3 6-7" /> : null}</svg>
       <span>{label}</span>
-      {hint ? <small title={hint}>{hint}</small> : null}
+      {hint ? <small className={hint === "Dangerous" ? "highVoltage" : undefined} title={hint}>{hint}</small> : null}
     </button>
   );
 }
@@ -158,11 +157,45 @@ function KeysDialog({ device, onSave, onClose }: { device: MotorDevice; onSave(k
   );
 }
 
+function VoltageDialog({ device, voltage, onClose }: { device: MotorDevice; voltage: number; onClose(): void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [accepted, setAccepted] = useState(false);
+  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
+  const apply = () => {
+    if (!accepted || !device.canChangePower || !device.guardedPower) return;
+    dialog.current?.close();
+    void device.setVoltage(voltage, true);
+  };
+  return (
+    <dialog ref={dialog} className="keysDialog voltageDialog" onClose={onClose}
+      aria-labelledby={device.key + "-voltage-title"} aria-describedby={device.key + "-voltage-risk"}>
+      <h2 id={device.key + "-voltage-title"}>Dangerous · {voltage} V unsafe mode</h2>
+      <p id={device.key + "-voltage-risk"}>
+        {device.name} will request <strong>{voltage} V</strong> on PWR immediately, even with the motor stopped.
+        The reference USB-C socket is rated for 5 V. Exceeding a component’s rating can cause overheating,
+        fire or permanent damage.
+      </p>
+      <p>Only continue if the fitted socket and entire power path are rated for {voltage} V.</p>
+      <label>
+        <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+        I accept the risks of entering unsafe mode at {voltage} V.
+      </label>
+      <div className="keysActions">
+        <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
+        <button type="button" className="isPrimary" disabled={!accepted || !device.canChangePower} onClick={apply}>
+          Request {voltage} V
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 type MenuView = "main" | "keys" | "ramp" | "steps" | "voltage";
 
 function Settings({ device, store }: { device: MotorDevice; store: MotorStore }) {
   const [name, setName] = useState(device.name);
   const [view, setView] = useState<MenuView>("main");
+  const [warning, setWarning] = useState<{ device: MotorDevice; voltage: number } | null>(null);
   const [custom, setCustom] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => setName(device.name), [device.name]);
@@ -177,7 +210,13 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
   const blink = device.caps.identify_led_supported;
   const localName = device.isCh32 && !device.last?.usb_name_supported;
   const offered = (device.caps.pd_voltages ?? []).filter((v) => v > 5);
-  const voltage = motorVoltage(device.caps.pd_voltages, s.voltage, device.board.defaultVoltage);
+  const voltage = device.selectedVoltage;
+  const guarded = device.guardedPower;
+  const pickVoltage = (v: number) => {
+    if (menu.current) menu.current.open = false;
+    if (guarded && v > 9) setWarning({ device, voltage: v });
+    else void device.setVoltage(v);
+  };
   const back = () => setView("main");
   const keys = s.keys, current = keys ? keysId(keys) : "";
   const saved = keys && !isPresetKeys(keys) && !store.savedKeys.some((other) => keysId(other) === current)
@@ -285,14 +324,23 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
           ) : (
             <Submenu title="Motor voltage" onBack={back}>
               {offered.map((v) => (
-                <Choice key={v} label={`${v} V`} checked={v === voltage} disabled={!usable}
-                  onPick={() => { void device.setVoltage(v); back(); }} />
+                <Choice key={v} label={`${v} V`} checked={v === voltage} disabled={guarded ? !device.canChangePower : !usable}
+                  hint={guarded ? v > 9 ? "Dangerous" : "Default" : undefined}
+                  onPick={() => pickVoltage(v)} />
               ))}
-              <p className="menuHint">Requested from the USB-C supply when you first move the motor.</p>
+              {guarded ? (
+                <p className="menuHint">
+                  {device.canChangePower ? "Select a voltage to request it now." : "Stop the motor and wait for PWR before changing voltage."}
+                  {" "}Check the fitted PWR socket rating. The reference part is rated for 5 V.
+                </p>
+              ) : <p className="menuHint">Requested from the USB-C supply when you first move the motor.</p>}
             </Submenu>
           )}
         </div>
       </details>
+      {warning?.device === device && usable && guarded ? (
+        <VoltageDialog device={device} voltage={warning.voltage} onClose={() => setWarning(null)} />
+      ) : null}
       {custom ? <KeysDialog device={device} onSave={(scheme) => store.setKeys(device, scheme)} onClose={() => setCustom(false)} /> : null}
     </>
   );
@@ -316,7 +364,9 @@ export function MotorCard({ device, store, onFirmware }: {
   const issue = device.issue;
   const quarter = device.stepsPerRevolution / 4;
   const caps = s.keys ? keyCaps(s.keys) : [];
-  const arrowsOff = !usable || (s.mode === "step" && device.stepping);
+  const pwr = device.guardedPower && usable ? d?.pwr_vbus_v : null;
+  const high = device.guardedPower && usable && ((d?.motor_power_ready && (d.pd_voltage_requested ?? 0) > 9) || (pwr ?? 0) > 9.5);
+  const arrowsOff = !usable || (device.guardedPower && device.powering) || (s.mode === "step" && device.stepping);
   return (
     <li className={"motor" + (device.lost ? " isLost" : "")}>
       <MotorPreview family={device.board.family} position={d?.position_full_steps ?? null}
@@ -330,6 +380,11 @@ export function MotorCard({ device, store, onFirmware }: {
               {device.board.label}
               <span aria-hidden="true"> · </span>
               {device.simulated ? "No hardware connected" : `Firmware ${firmware.current}`}
+              {typeof pwr === "number" ? (
+                <span className={high ? "highVoltage" : undefined}>
+                  {" · "}{high ? "Unsafe mode · " : ""}PWR {pwr.toFixed(2)} V
+                </span>
+              ) : null}
               {firmware.outdated && !device.simulated ? (
                 <a className="firmwareAlert" href="firmware.html" onClick={onFirmware} title={firmware.reason}
                   aria-label={`${firmware.reason} Open the firmware page.`}>!</a>

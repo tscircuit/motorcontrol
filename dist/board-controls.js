@@ -88,7 +88,20 @@ async function finishLegacyRequest(a){
   }else a.error=e.message;
  }
 }
-async function requestVoltage(axis,voltage,send){
+function dangerousVoltage(d,voltage){
+ return d?.board_id==='ch32x035_ss8812t_nema17'&&d?.capabilities?.pd_override_above_v===9&&voltage>9;
+}
+async function requestVoltage(axis,voltage,send,d,heartbeat){
+ if(dangerousVoltage(d,voltage)){
+  if(![12,15,20].includes(voltage)||!d.capabilities.pd_voltages?.includes(voltage))throw Error('Unsupported voltage.');
+  if(d.motor_enabled||d.motor_holding||d.motion_mode!=='stopped')throw Error('Stop the motor before changing voltage.');
+  if(!root.confirm(`Dangerous · ${voltage} V unsafe mode on ${d.device_name||'NEMA17'} (${axis})\n\nPWR will change immediately, even with the motor stopped. The reference socket is rated for 5 V. Exceeding a component’s rating risks overheating, fire or permanent damage. Verify the whole power path is rated for ${voltage} V.\n\nChoose OK to accept these risks and request ${voltage} V now.`))return false;
+  // Enqueue both on the same connection, even after a long confirmation.
+  heartbeat();
+  await send('OVERRIDE SAFETY CONTROLS',{voltage,accept_risk:true});
+  await send('status');
+  return true;
+ }
  const a=devices.get(axis),request=a?++a.voltageRequest:0;
  if(a){a.voltagePending=true;a.expectedVoltage=voltage;a.error=null;}
  try{
@@ -143,7 +156,7 @@ function receive(axis,d,send){
  void finishLegacyRequest(a);
  render(a);
 }
-const api={controlState,stallText,powerText,requestVoltage,disconnect,receive};
+const api={dangerousVoltage,controlState,stallText,powerText,requestVoltage,disconnect,receive};
 if(typeof module!=='undefined')module.exports=api;
 if(root.document){root.BoardControls=api;root.setInterval(()=>{for(const a of devices.values())render(a);},200);}
 })(typeof window==='undefined'?globalThis:window);
