@@ -10,3 +10,15 @@ api.receive('X',{type:'telemetry',firmware:'native-c-pio',firmware_version:'1.0.
 assert.match(created[0].textContent,/⚠.*Upgrade needed/);assert.doesNotMatch(created[1].textContent,/⚠/);
 api.receive('Y',{type:'telemetry',compact:true,temperature_c:25});assert.match(created[1].textContent,/1.0.17/);
 api.disconnect('X');assert.match(created[0].textContent,/disconnected/);console.log('PASS firmware version comparison, per-controller indicators, compact frames and disconnect');
+const ch17={type:'telemetry',board_id:'ch32x035_ss8812t_nema17',firmware:'native-c-ch32',firmware_version:'0.3.0',
+  capabilities:{pd_override_above_v:9},pd_voltage_requested:15,motor_power_ready:true};
+const link=created[0];
+link.prepend=icon=>{link.icon=icon;link.textContent=icon.textContent+link.textContent;};
+api.receive('X',ch17);
+assert.match(link.textContent,/^⚠.*NEMA17 · Firmware 0.3.0$/);
+assert.match(link.icon.title,/Unsafe mode/);
+api.receive('X',{type:'telemetry',compact:true,pd_voltage_requested:9});
+assert.equal(link.textContent,'NEMA17 · Firmware 0.3.0');
+api.disconnect('X');api.receive('X',ch17);
+assert.match(link.textContent,/^⚠/);
+console.log('PASS CH32 unsafe mode tooltip and exit');

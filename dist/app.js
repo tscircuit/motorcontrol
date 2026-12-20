@@ -8,7 +8,7 @@ const caps=()=>({...defaults,...(last?.capabilities||{})});
 let nameDirty=false,renaming=false,restartNotice=null;
 let points=[],pending=new Map(),dirty=false,writeChain=Promise.resolve();
 const message=t=>{$('message').textContent=t;};
-function controls(){hardwareControls();const live=!!port&&lastSeen>0&&Date.now()-lastSeen<2500;$('beep').disabled=!live||renaming;const songReady=live&&caps().song_supported&&!last?.motor_enabled&&!last?.alarm_active&&!last?.restarting&&!renaming&&!songBusy;$('playSong').disabled=!songReady||!loadedSong;$('demoSong').disabled=!songReady;$('stopSong').disabled=!live||!caps().song_supported;$('deviceName').disabled=!live||!last?.usb_name_supported||!!last?.motor_enabled||renaming;$('rename').disabled=$('deviceName').disabled;$('threshold').disabled=!live;$('apply').disabled=!live||!!last?.motor_enabled||renaming;for(const id of ['mode','resolution','direction','steps','speed','start'])$(id).disabled=!live||last?.protocol!==3||!!last?.motor_enabled||renaming||!!last?.restarting||!!last?.homing_required||!!last?.homing_active;$('acceleration').disabled=!live||!caps().acceleration_supported||!!last?.motor_enabled||renaming||!!last?.restarting;$('stop').disabled=!port;$('connect').disabled=connecting||renaming||closing||!('serial' in navigator)||!window.isSecureContext;$('connect').textContent=port?'Disconnect':'Connect board';hardwareControls();
+function controls(){hardwareControls();const live=!!port&&lastSeen>0&&Date.now()-lastSeen<2500;$('beep').disabled=!live||renaming;const songReady=live&&caps().song_supported&&!last?.motor_enabled&&!last?.alarm_active&&!last?.restarting&&!renaming&&!songBusy;$('playSong').disabled=!songReady||!loadedSong;$('demoSong').disabled=!songReady;$('stopSong').disabled=!live||!caps().song_supported;$('deviceName').disabled=!live||!last?.usb_name_supported||!!last?.motor_enabled||renaming;$('rename').disabled=$('deviceName').disabled;$('threshold').disabled=!live||last?.board_id==='ch32x035_ss8812t_nema17';$('apply').disabled=$('threshold').disabled||!!last?.motor_enabled||renaming;for(const id of ['mode','resolution','direction','steps','speed','start'])$(id).disabled=!live||last?.protocol!==3||!!last?.motor_enabled||renaming||!!last?.restarting||!!last?.homing_required||!!last?.homing_active;$('acceleration').disabled=!live||!caps().acceleration_supported||!!last?.motor_enabled||renaming||!!last?.restarting;$('stop').disabled=!port;$('connect').disabled=connecting||renaming||closing||!('serial' in navigator)||!window.isSecureContext;$('connect').textContent=port?'Disconnect':'Connect board';hardwareControls();
  window.kitSetup?.update(port, live, last);
 }
 function send(cmd,fields={}){
@@ -30,6 +30,8 @@ function receive(line){
  if(data.type==='ack'){const p=pending.get(data.id);if(p){clearTimeout(p.timer);pending.delete(data.id);data.ok?p.resolve(data):p.reject(Error(data.error||'Command rejected'));}return;}
  if(data.type!=='telemetry'||![1,2,3].includes(data.protocol))return;
  if(data.compact)data={...last,...data};
+ // CH32 reports the alarm state and has a fixed threshold in sounds.h.
+ if(data.board_id==='ch32x035_ss8812t_nema17'&&data.threshold_c==null)data.threshold_c=65;
  if(!Number.isFinite(data.threshold_c))return;
  const t=data.temperature_c;if(t!==null&&!Number.isFinite(t))return;
  const now=Date.now();if(lastSeen&&now-lastSeen>2500)points.push({t:now-1,v:null});

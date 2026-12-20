@@ -130,6 +130,11 @@ export class MotorDevice {
   get guardedPower(): boolean {
     return this.last?.board_id === "ch32x035_ss8812t_nema17" && this.caps.pd_override_above_v === 9;
   }
+  get unsafeMode(): boolean {
+    return this.guardedPower && this.live && !this.lost && !this.closing &&
+      this.last?.motor_power_ready === true && this.confirmedVoltage !== null &&
+      this.confirmedVoltage > 9 && this.last.pd_voltage_requested === this.confirmedVoltage;
+  }
   get selectedVoltage(): number | null {
     if (this.guardedPower) return this.last?.motor_power_ready ? this.last.pd_voltage_requested ?? null : 9;
     return motorVoltage(this.caps.pd_voltages, this.settings.voltage, this.board.defaultVoltage);
@@ -298,7 +303,7 @@ export class MotorDevice {
     else if ([1, 2, 3].includes(data.protocol as number)) this.kind = "stepper";
     else return;
     const merged: Telemetry = data.compact ? { ...this.last, ...data } : data;
-    if (!merged.motor_power_ready || merged.pd_voltage_requested !== this.confirmedVoltage ||
+    if (!this.live || !merged.motor_power_ready || merged.pd_voltage_requested !== this.confirmedVoltage ||
         merged.device_id !== this.id) this.confirmedVoltage = null;
     this.last = merged;
     this.seen = this.host.now();
@@ -526,7 +531,6 @@ export class MotorDevice {
     if (this.guardedPower) {
       if (!this.canChangePower) return this.fail("Stop the motor before changing voltage.");
       if (!this.caps.pd_voltages?.includes(voltage)) return this.fail("Unsupported voltage.");
-      if (voltage > 9 && !acceptRisk) return this.fail("Confirm unsafe mode in Motor voltage first.");
       try {
         await this.requestPower(voltage, acceptRisk);
         this.confirmedVoltage = voltage;
@@ -702,9 +706,10 @@ export class MotorDevice {
    *  the rail is usable. */
   private async requestPower(voltage: number, acceptRisk = false): Promise<void> {
     const guarded = this.guardedPower, high = guarded && voltage > 9;
-    if (high && !acceptRisk) throw Error("Confirm unsafe mode in Motor voltage first.");
+    if (high && !acceptRisk && !this.unsafeMode) throw Error("Confirm unsafe mode in Motor voltage first.");
     const generation = this.motionGeneration;
     const port = this.port;
+    const deviceId = this.id;
     const help = `Couldn't get ${voltage} V for the motor. Plug a USB-C PD charger into the PWR port.`;
     this.powering = true;
     this.host.changed();
@@ -712,7 +717,8 @@ export class MotorDevice {
       try {
         if (high) {
           await this.send("heartbeat", {}, false);
-          if (generation !== this.motionGeneration || port !== this.port || !this.live || this.closing)
+          if (generation !== this.motionGeneration || port !== this.port || deviceId !== this.id ||
+              !this.live || this.closing || (!acceptRisk && !this.unsafeMode))
             throw Error("Voltage request cancelled.");
           await this.send("OVERRIDE SAFETY CONTROLS", { voltage, accept_risk: true });
         } else await this.send("set_pd_voltage", { voltage });
@@ -728,7 +734,7 @@ export class MotorDevice {
       for (;;) {
         const d = this.last!;
         if (!this.port) throw Error("Unplugged while powering up.");
-        if (guarded && (generation !== this.motionGeneration || port !== this.port || !this.live))
+        if (guarded && (generation !== this.motionGeneration || port !== this.port || deviceId !== this.id || !this.live))
           throw Error("Power verification interrupted. Check PWR.");
         if (d.motor_power_ready && d.pd_voltage_requested === voltage) return;
         const fault = this.powerFault;

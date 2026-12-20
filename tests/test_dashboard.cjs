@@ -97,3 +97,13 @@ receiveKit({ board_id: "rp2040_drv8452_nema23" });
 assert.equal(context.window.kitSetup, undefined);
 assert.ok(run("port"), "Leaving the guide retains the connected port");
 console.log("PASS quick start presets, power, alarm, completion, stale telemetry and board fallback");
+
+context.packet=JSON.stringify({...telemetry, threshold_c:undefined, board_id:'ch32x035_ss8812t_nema17',
+  capabilities:{pd_override_above_v:9,pd_voltages:[9,12,15,20]}, pd_voltage_requested:12, motor_power_ready:true});
+run('receive(packet)');
+assert.equal(element('threshold').disabled,true);
+assert.equal(element('apply').disabled,true);
+assert.equal(element('pdVoltage').disabled,false);
+assert.equal(element('pdVoltage').value,12);
+assert.equal(element('pdVoltage').children[2].textContent,'15 V · Dangerous');
+console.log('PASS CH32 fixed alarm and motor voltage choices');

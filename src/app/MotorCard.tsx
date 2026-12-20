@@ -169,16 +169,14 @@ function VoltageDialog({ device, voltage, onClose }: { device: MotorDevice; volt
   return (
     <dialog ref={dialog} className="keysDialog voltageDialog" onClose={onClose}
       aria-labelledby={device.key + "-voltage-title"} aria-describedby={device.key + "-voltage-risk"}>
-      <h2 id={device.key + "-voltage-title"}>Dangerous · {voltage} V unsafe mode</h2>
+      <h2 id={device.key + "-voltage-title"}>Dangerous · Unsafe mode</h2>
       <p id={device.key + "-voltage-risk"}>
-        {device.name} will request <strong>{voltage} V</strong> on PWR immediately, even with the motor stopped.
-        The reference USB-C socket is rated for 5 V. Exceeding a component’s rating can cause overheating,
-        fire or permanent damage.
+        Operating {device.name} above 9 V is unsafe. Confirming will request <strong>{voltage} V</strong> immediately.
       </p>
-      <p>Only continue if the fitted socket and entire power path are rated for {voltage} V.</p>
+      <p>You can switch between 12, 15 and 20 V without another warning. Select 9 V to exit unsafe mode.</p>
       <label>
         <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
-        I accept the risks of entering unsafe mode at {voltage} V.
+        I understand and accept the risks of unsafe mode.
       </label>
       <div className="keysActions">
         <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
@@ -214,7 +212,7 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
   const guarded = device.guardedPower;
   const pickVoltage = (v: number) => {
     if (menu.current) menu.current.open = false;
-    if (guarded && v > 9) setWarning({ device, voltage: v });
+    if (guarded && v > 9 && !device.unsafeMode) setWarning({ device, voltage: v });
     else void device.setVoltage(v);
   };
   const back = () => setView("main");
@@ -331,7 +329,6 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
               {guarded ? (
                 <p className="menuHint">
                   {device.canChangePower ? "Select a voltage to request it now." : "Stop the motor and wait for PWR before changing voltage."}
-                  {" "}Check the fitted PWR socket rating. The reference part is rated for 5 V.
                 </p>
               ) : <p className="menuHint">Requested from the USB-C supply when you first move the motor.</p>}
             </Submenu>
@@ -377,14 +374,22 @@ export function MotorCard({ device, store, onFirmware }: {
           <div>
             <h2>{device.name}{device.simulated ? <span className="simTag">Simulated</span> : null}</h2>
             <p className="motorMeta">
+              {high ? (
+                <span className="unsafeIndicator">
+                  <svg viewBox="0 0 16 16" role="img" aria-label="Unsafe mode" tabIndex={0}
+                    aria-describedby={device.key + "-unsafe-tip"}>
+                    <path fill="currentColor" d="M6.8 2a1.38 1.38 0 0 1 2.4 0l6.1 10.7a1.38 1.38 0 0 1-1.2 2.05H1.9A1.38 1.38 0 0 1 .7 12.7Z" />
+                    <path stroke="white" strokeWidth="1.65" strokeLinecap="round" d="M8 5.7v3.5M8 11.9v.1" />
+                  </svg>
+                  <span role="tooltip" id={device.key + "-unsafe-tip"}>
+                    {device.unsafeMode ? "Unsafe mode. Select 9 V to exit." : "Unsafe mode. Check PWR before continuing."}
+                  </span>
+                </span>
+              ) : null}
               {device.board.label}
               <span aria-hidden="true"> · </span>
               {device.simulated ? "No hardware connected" : `Firmware ${firmware.current}`}
-              {typeof pwr === "number" ? (
-                <span className={high ? "highVoltage" : undefined}>
-                  {" · "}{high ? "Unsafe mode · " : ""}PWR {pwr.toFixed(2)} V
-                </span>
-              ) : null}
+              {typeof pwr === "number" ? <span> · PWR {pwr.toFixed(2)} V</span> : null}
               {firmware.outdated && !device.simulated ? (
                 <a className="firmwareAlert" href="firmware.html" onClick={onFirmware} title={firmware.reason}
                   aria-label={`${firmware.reason} Open the firmware page.`}>!</a>

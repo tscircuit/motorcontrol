@@ -91,14 +91,44 @@ async function finishLegacyRequest(a){
 function dangerousVoltage(d,voltage){
  return d?.board_id==='ch32x035_ss8812t_nema17'&&d?.capabilities?.pd_override_above_v===9&&voltage>9;
 }
+// Confirmation belongs to one live controller on one axis, never to a saved voltage.
+const unsafeSessions=new Map();
+function trackVoltage(axis,d){
+ const session=unsafeSessions.get(axis);
+ if(!session)return;
+ const now=Date.now();
+ if(!session.acknowledged&&d.device_id===session.id&&!d.restarting)return;
+ if(now-session.seen>=1500||d.restarting||!session.id||d.device_id!==session.id||
+    d.pd_voltage_requested!==session.voltage||(!d.motor_power_ready&&session.verified)||
+    (d.pd_fault_kind&&d.pd_fault_kind!=='none')){
+  unsafeSessions.delete(axis);
+  return;
+ }
+ session.seen=now;
+ session.verified=!!d.motor_power_ready;
+}
 async function requestVoltage(axis,voltage,send,d,heartbeat){
  if(dangerousVoltage(d,voltage)){
   if(![12,15,20].includes(voltage)||!d.capabilities.pd_voltages?.includes(voltage))throw Error('Unsupported voltage.');
   if(d.motor_enabled||d.motor_holding||d.motion_mode!=='stopped')throw Error('Stop the motor before changing voltage.');
-  if(!root.confirm(`Dangerous · ${voltage} V unsafe mode on ${d.device_name||'NEMA17'} (${axis})\n\nPWR will change immediately, even with the motor stopped. The reference socket is rated for 5 V. Exceeding a component’s rating risks overheating, fire or permanent damage. Verify the whole power path is rated for ${voltage} V.\n\nChoose OK to accept these risks and request ${voltage} V now.`))return false;
-  // Enqueue both on the same connection, even after a long confirmation.
-  heartbeat();
-  await send('OVERRIDE SAFETY CONTROLS',{voltage,accept_risk:true});
+  const current=unsafeSessions.get(axis);
+  const active=current?.verified&&current.id===d.device_id&&current.voltage===d.pd_voltage_requested&&
+    d.motor_power_ready&&Date.now()-current.seen<1500;
+  if(!active&&!root.confirm(`Dangerous · ${voltage} V unsafe mode on ${d.device_name||'NEMA17'} (${axis})\n\nOperating above 9 V is unsafe. You can switch between 12, 15 and 20 V without another warning. Select 9 V to exit unsafe mode.\n\nChoose OK to accept the risks and request ${voltage} V now.`))return false;
+  // A disconnect while the command is in flight must invalidate its acknowledgement.
+  const pending={id:d.device_id,voltage,acknowledged:false,verified:false,seen:Date.now()};
+  unsafeSessions.set(axis,pending);
+  try{
+   heartbeat();
+   await send('OVERRIDE SAFETY CONTROLS',{voltage,accept_risk:true});
+  }catch(error){
+   if(unsafeSessions.get(axis)===pending){
+    if(active)unsafeSessions.set(axis,current);else unsafeSessions.delete(axis);
+   }
+   throw error;
+  }
+  if(unsafeSessions.get(axis)!==pending)return false;
+  pending.acknowledged=true;
   await send('status');
   return true;
  }
@@ -106,6 +136,7 @@ async function requestVoltage(axis,voltage,send,d,heartbeat){
  if(a){a.voltagePending=true;a.expectedVoltage=voltage;a.error=null;}
  try{
   await send('set_pd_voltage',{voltage});
+  unsafeSessions.delete(axis);
   if(a&&a.voltageRequest!==request)return;
   if(a){a.attempted=false;a.retryAt=0;a.voltagePending=false;}
   await send('status');
@@ -136,12 +167,14 @@ function render(a){
  }
 }
 function disconnect(axis){
+ unsafeSessions.delete(axis);
  const a=devices.get(axis);if(!a)return;
  a.session++;a.voltageRequest++;a.expectedVoltage=null;a.last=null;a.seen=0;a.attempted=false;a.voltagePending=false;a.retryAt=0;a.error=null;a.busy=false;
  render(a);
 }
 function receive(axis,d,send){
  if(d.type!=='telemetry')return;
+ trackVoltage(axis,d);
  let a=devices.get(axis);
  if(!a){
   if(!controlState(d,0).supported)return;
