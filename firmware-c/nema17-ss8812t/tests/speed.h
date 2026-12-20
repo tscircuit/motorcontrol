@@ -39,6 +39,47 @@ static void run_ms(unsigned ms) {
     motion_tick(funSysTick32());
 }
 
+static void test_motion_reports(void) {
+    unsigned trips=supervision_trips;
+    send_line(HEART);
+    send_line(FAST);
+    run_ms(800);
+    assert(clock_state==CLOCK_RUN && speed==MAX_RATE);
+    int initial=position;
+    for (int i=0;i<40;i++) {
+        // Alternate periodic reports and dashboard polls with acknowledgements.
+        formatted_bytes=0;
+        if (i%2) send_line("{\"cmd\":\"status\",\"id\":1234}");
+        else send_line("status");
+        assert(formatted_bytes<128 && tx_length==strlen(tx));
+        assert(strstr(tx,"\"motion_mode\":\"continuous\"") && strstr(tx,"\"motor_enabled\":true"));
+        assert(strstr(tx,"\"max_speed_rpm\":800") && strstr(tx,"\"pd_voltages\":[9,12,15,20]"));
+        const char *end=strchr(tx,'\n');
+        assert(end && !memcmp(end+1-capabilities_len,capabilities,capabilities_len));
+        if (i%2) assert(strstr(end+1,"\"type\":\"ack\",\"id\":1234,\"ok\":true"));
+        else assert(!end[1]);
+        // A transient setup/busy failure must not skip the refused packet.
+        while (tx_offset<tx_length) {
+            unsigned offset=tx_offset, count=tx_length-offset;
+            if (count>63) count=63;
+            endpoint_result=-2;
+            transmit();
+            assert(tx_offset==offset);
+            endpoint_result=0;
+            transmit();
+            assert(tx_offset==offset+count && !memcmp(endpoint,tx+offset,count));
+        }
+        run_ms(25);
+    }
+    assert(position-initial>=10666 && position-initial<=10667);
+    assert(supervision_trips==trips && max_service_ticks==Ticks_from_Us(1000));
+    send_line("{\"cmd\":\"driver_status\",\"id\":1}");
+    assert(strstr(tx,"\"max_motion_gap_us\":1000") && strstr(tx,"\"supervision_trips\":"));
+    send_line(STOP_NOW);
+    off();
+    puts("PASS telemetry under motion, bounded formatter use and USB packet retry");
+}
+
 static void test_speed(void) {
     send_line(HEART);
     send_line("status");
@@ -102,12 +143,14 @@ static void test_speed(void) {
     assert(mode==HOLDING && position==-20000 && !TIM2->CTLR1 && pins[EN]);
     send_line(STOP_NOW);
     off();
+    test_motion_reports();
     // Loss of supervision, USB or a healthy bridge stops output inside the IRQ.
     for (int i=0;i<5;i++) {
         position=0;
         send_line(HEART);
         send_line(FAST);
         run_ms(750);
+        unsigned trips=supervision_trips;
         if (i==0) pins[PA3]=0;
         if (i==1) USBFSCTX.USBFS_DevConfig=0;
         if (i==2) lease_at=funSysTick32()-Ticks_from_Us(LEASE_US);
@@ -115,6 +158,7 @@ static void test_speed(void) {
         if (i==4) position=INT32_MAX;
         before=position;
         for (int j=0;j<8;j++) timer_irq();
+        assert(supervision_trips==trips+(i>=1 && i<=3));
         assert(position==before && !pins[EN] && !pins[WAKE] && !TIM2->CTLR1);
         motion_tick(funSysTick32());
         off();

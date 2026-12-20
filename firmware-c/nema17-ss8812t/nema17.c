@@ -20,7 +20,7 @@ static volatile int direction, position;
 static int requested_direction, temperature, vm_mv;
 static bool temperature_ok, hold_at_end, driver_fault;
 static unsigned speed, target, acceleration, floor_speed;
-static uint32_t run_at, ramp_at, boot_at;
+static uint32_t run_at, ramp_at, boot_at, max_service_ticks;
 static volatile uint32_t lease_at;
 static uint32_t identify_until;
 static const char *stop_reason = "";
@@ -141,6 +141,8 @@ static void motion_tick(uint32_t now)
             finish_move("Step move complete");
         return;
     }
+    if (state == CLOCK_RUN && now - service_at > max_service_ticks)
+        max_service_ticks = now - service_at;
     service_at = now;
     if (state == CLOCK_OFF && (int32_t)(now - run_at) < 0) return;
 
@@ -187,8 +189,9 @@ static void transmit(void)
     // Short packets keep CDC reads timely on hosts which request >64 bytes.
     if (count > 63) count = 63;
     memcpy(buffer, tx + tx_offset, count);
-    USBFS_SendEndpoint(3, count);
-    tx_offset += count;
+    // Setup traffic can temporarily refuse an otherwise available endpoint.
+    // Retry the same packet instead of silently dropping part of a JSON line.
+    if (USBFS_SendEndpoint(3, count) == 0) tx_offset += count;
 }
 
 static char *decimal(char *buffer, int value, unsigned scale)
@@ -201,24 +204,21 @@ static char *decimal(char *buffer, int value, unsigned scale)
     return buffer;
 }
 
-static void telemetry(void)
+// mini_snprintf processes literal text through a callback for each byte.
+// Build the invariant sections once, before enabling USB or motion. Copy
+// whole fields into the transmit buffer on each report, including "status".
+static char identity[256], capabilities[1024];
+static unsigned identity_len, capabilities_len;
+static uint32_t max_report_ticks;
+
+static void telemetry_init(void)
 {
-    char temp[24], rail[24], steps[24], goal[24];
-    bool powered = board_pd_ready(vm_mv);
-    const char *power_error = board_pd_error();
-    tx_length = mini_snprintf(tx, sizeof(tx),
+    identity_len = mini_snprintf(identity, sizeof(identity),
         "{\"type\":\"telemetry\",\"protocol\":3,\"board_id\":\"ch32x035_ss8812t_nema17\","
         "\"board\":\"NEMA17\",\"device_name\":\"NEMA17\",\"device_id\":\"ch17-%08x%08x%08x\","
-        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"0.4.0\","
-        "\"temperature_c\":%s,\"sensor_error\":%s,\"driver_fault_asserted\":%s,\"led_color\":\"%s\","
-        "\"protected_rail_voltage_v\":null,\"pwr_vbus_v\":%s,\"pd_voltage_requested\":%u,\"motor_power_ready\":%s,"
-        "\"pd_state\":%u,\"pd_source_profiles\":%u,"
-        "\"power_error\":\"%s\",\"motor_enabled\":%s,\"motor_holding\":%s,\"motion_mode\":\"%s\","
-        "\"position_full_steps\":%s,\"target_full_steps\":%s,\"stop_reason\":\"%s\","
-        "\"current_a\":null,\"current_available\":false,\"usb_name_supported\":false,"
-        "\"buzzer_on\":%s,\"buzzer_pin_toggled\":%s,"
-        "\"buzzer_frequency_hz\":%u,\"alarm_active\":%s,\"pd_alarm_active\":%s,\"pd_fault_kind\":\"%s\","
-        "\"song_playing\":%s,\"song_note\":%u,"
+        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"0.4.1\",",
+        (unsigned)ESIG->UID0, (unsigned)ESIG->UID1, (unsigned)ESIG->UID2);
+    capabilities_len = mini_snprintf(capabilities, sizeof(capabilities),
         "\"capabilities\":{\"song_supported\":true,\"song_format\":\"u16le-hz-u16le-ms\",\"song_max_bytes\":192,"
         "\"buzzer_hz\":%u,\"resolutions\":{\"full\":1,\"half\":2,\"quarter\":4},"
         "\"full_steps_per_revolution\":%u,\"min_speed_sps\":1,\"max_speed_sps\":%u.%03u,\"max_speed_rpm\":%u,\"max_steps\":%u,"
@@ -227,23 +227,81 @@ static void telemetry(void)
         "\"current_measurement_supported\":false,\"bootloader_supported\":true,\"identify_led_supported\":true,"
         "\"acceleration_supported\":true,\"min_acceleration_sps2\":10,\"max_acceleration_sps2\":4000,"
         "\"tracking_supported\":true,\"jog_update_supported\":true,\"deceleration_supported\":true,\"hold_position_supported\":true}}\n",
-        (unsigned)ESIG->UID0, (unsigned)ESIG->UID1, (unsigned)ESIG->UID2,
-        temperature_ok ? decimal(temp, temperature, 100) : "null",
-        boolean(!temperature_ok), boolean(driver_fault), led_color,
-        vm_mv < 0 ? "null" : decimal(rail, vm_mv / 10, 100), board_pd_requested(), boolean(powered),
-        board_pd_state(), board_pd_source_profiles(),
-        power_error ? power_error : powered ? "" : "Waiting for a verified USB-PD contract",
-        boolean(mode != IDLE && !tracking_idle()),
-        boolean(mode == HOLDING || (mode == TRACKING && !tracking.released && position == tracking.goal)),
-        mode == TRACKING ? "tracking" : mode == FINITE ? "steps" :
-        mode == CONTINUOUS ? "continuous" : mode == BRAKING ? "braking" : "stopped",
-        decimal(steps, position, HW_RESOLUTION),
-        mode == TRACKING ? decimal(goal, tracking.goal, HW_RESOLUTION) : "null", stop_reason,
-        boolean(frequency != 0), boolean(buzzer_levels == 3), frequency, boolean(thermal_alarm),
-        boolean(pd_alarm_active), (pd_waiting || pd_fault == PD_OK) ? "none" : pd_fault == PD_MISSING ? "disconnected" : "negotiation",
-        boolean(song_length != 0), song_length ? song_index + 1 : 0, BUZZER_HZ, FULL_STEPS,
-        MAX_RATE / 1000u, MAX_RATE % 1000u, MAX_RPM, MAX_STEPS);
-    tx_offset = 0;
+        BUZZER_HZ, FULL_STEPS, MAX_RATE / 1000u, MAX_RATE % 1000u, MAX_RPM, MAX_STEPS);
+}
+
+static void append_bytes(const char *s, unsigned len)
+{
+    if (len >= sizeof(tx) - tx_length) return;
+    memcpy(tx + tx_length, s, len);
+    tx_length += len;
+}
+
+static void append_text(const char *s)
+{
+    append_bytes(s, (unsigned)strlen(s));
+}
+
+static void append_uint(unsigned n)
+{
+    char digits[10];
+    unsigned i = sizeof(digits);
+    do {
+        digits[--i] = '0' + n % 10;
+        n /= 10;
+    } while (n);
+    append_bytes(digits + i, sizeof(digits) - i);
+}
+
+static void telemetry(void)
+{
+    uint32_t began = funSysTick32();
+    char number_buf[24];
+    bool powered = board_pd_ready(vm_mv);
+    const char *power_error = board_pd_error();
+    int pos = position;
+    tx_offset = tx_length = 0;
+    // All text here is generated by the firmware, never taken from user input.
+#define LIT(s) append_bytes(s, sizeof(s) - 1)
+#define VALUE(key, value) do { LIT("\"" key "\":"); append_text(value); LIT(","); } while (0)
+#define TEXT(key, value) do { LIT("\"" key "\":\""); append_text(value); LIT("\","); } while (0)
+#define UINT_FIELD(key, value) do { LIT("\"" key "\":"); append_uint(value); LIT(","); } while (0)
+    append_bytes(identity, identity_len);
+    VALUE("temperature_c", temperature_ok ? decimal(number_buf, temperature, 100) : "null");
+    VALUE("sensor_error", boolean(!temperature_ok));
+    VALUE("driver_fault_asserted", boolean(driver_fault));
+    TEXT("led_color", led_color);
+    LIT("\"protected_rail_voltage_v\":null,");
+    VALUE("pwr_vbus_v", vm_mv < 0 ? "null" : decimal(number_buf, vm_mv / 10, 100));
+    UINT_FIELD("pd_voltage_requested", board_pd_requested());
+    VALUE("motor_power_ready", boolean(powered));
+    UINT_FIELD("pd_state", board_pd_state());
+    UINT_FIELD("pd_source_profiles", board_pd_source_profiles());
+    TEXT("power_error", power_error ? power_error : powered ? "" : "Waiting for a verified USB-PD contract");
+    VALUE("motor_enabled", boolean(mode != IDLE && !tracking_idle()));
+    VALUE("motor_holding", boolean(mode == HOLDING || (mode == TRACKING && !tracking.released && pos == tracking.goal)));
+    TEXT("motion_mode", mode == TRACKING ? "tracking" : mode == FINITE ? "steps" :
+         mode == CONTINUOUS ? "continuous" : mode == BRAKING ? "braking" : "stopped");
+    VALUE("position_full_steps", decimal(number_buf, pos, HW_RESOLUTION));
+    VALUE("target_full_steps", mode == TRACKING ? decimal(number_buf, tracking.goal, HW_RESOLUTION) : "null");
+    TEXT("stop_reason", stop_reason);
+    LIT("\"current_a\":null,\"current_available\":false,\"usb_name_supported\":false,");
+    VALUE("buzzer_on", boolean(frequency != 0));
+    VALUE("buzzer_pin_toggled", boolean(buzzer_levels == 3));
+    UINT_FIELD("buzzer_frequency_hz", frequency);
+    VALUE("alarm_active", boolean(thermal_alarm));
+    VALUE("pd_alarm_active", boolean(pd_alarm_active));
+    TEXT("pd_fault_kind", (pd_waiting || pd_fault == PD_OK) ? "none" : pd_fault == PD_MISSING ? "disconnected" : "negotiation");
+    VALUE("song_playing", boolean(song_length != 0));
+    UINT_FIELD("song_note", song_length ? song_index + 1 : 0);
+    append_bytes(capabilities, capabilities_len);
+    tx[tx_length] = 0;
+#undef UINT_FIELD
+#undef TEXT
+#undef VALUE
+#undef LIT
+    uint32_t elapsed = funSysTick32() - began;
+    if (elapsed > max_report_ticks) max_report_ticks = elapsed;
 }
 
 static void ack(unsigned id, const char *error)
@@ -258,9 +316,12 @@ static void driver_status(unsigned id)
 {
     tx_length += mini_snprintf(tx + tx_length, sizeof(tx) - tx_length,
         "{\"type\":\"ack\",\"id\":%u,\"ok\":true,\"gpio_b\":%u,\"fault_n\":%s,"
-        "\"peak_setpoint_ma\":%u,\"phase_clock_ok\":%s,\"phase_probe_cycles\":%u}\n",
+        "\"peak_setpoint_ma\":%u,\"phase_clock_ok\":%s,\"phase_probe_cycles\":%u,"
+        "\"max_report_us\":%u,\"max_motion_gap_us\":%u,\"supervision_trips\":%u}\n",
         id, bridge_pins(), boolean(bridge_healthy()), mode == IDLE || tracking_idle() ? 0u : 396u,
-        boolean(clock_ok), (unsigned)probe_cycles);
+        boolean(clock_ok), (unsigned)probe_cycles,
+        (unsigned)(max_report_ticks / Ticks_from_Us(1)), (unsigned)(max_service_ticks / Ticks_from_Us(1)),
+        (unsigned)supervision_trips);
 }
 
 struct field { const char *key, *value; unsigned key_len, value_len; bool quoted; };
@@ -429,6 +490,7 @@ static const char *start_move(const struct request *request, bool jog)
     hold_at_end = matches(find_field(request, "hold_position"), "true", false);
     requested_direction = sign;
     if (starting) {
+        max_service_ticks = 0;
         pulses_left = finite ? (unsigned)steps * multiplier : 0;
         direction = sign;
         speed = floor_speed;
@@ -556,6 +618,7 @@ int main(void)
     funGpioInitAll();
     bridge_init();
     clock_init();
+    telemetry_init();
     board_io_init();
     USBFSSetup();
     AFIO->CTLR = (AFIO->CTLR & ~(UDP_PUE_MASK | UDM_PUE_MASK)) |
@@ -602,7 +665,7 @@ int main(void)
             discard = false;
             continue;
         }
-        motion_tick(now);
+        motion_tick(funSysTick32());
         transmit();
         if (tx_offset == tx_length) {
             tx_offset = tx_length = 0;

@@ -21,7 +21,7 @@ enum clock_state { CLOCK_OFF, CLOCK_PROBE, CLOCK_RUN, CLOCK_DONE,
 static volatile enum clock_state clock_state;
 static volatile uint32_t rate_x3, phase_acc, service_at, completed_at;
 static volatile unsigned pulses_left;
-static volatile unsigned probe_steps;
+static volatile unsigned probe_steps, supervision_trips;
 static volatile uint32_t probe_at, probe_cycles;
 static bool clock_ok;
 
@@ -57,6 +57,7 @@ void TIM2_IRQHandler(void)
         // Never keep stepping on a stalled main loop, expired lease or fault.
         if (!USBFSCTX.USBFS_DevConfig || now - service_at > Ticks_from_Us(5000) ||
             !heartbeat_current(now)) {
+            ++supervision_trips;
             clock_halt(CLOCK_STALE);
             bridge_off();
             return;

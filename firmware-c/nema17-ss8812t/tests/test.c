@@ -34,6 +34,8 @@ int main(void) {
     temperature_ok = true;
     bridge_init();
     test_probe();
+    telemetry_init();
+    assert(identity_len < sizeof(identity)-1 && capabilities_len < sizeof(capabilities)-1);
     power_tests();
     sound_tests();
     off();
