@@ -19,8 +19,8 @@ The four M3 head seats are 10.6 mm above the rear motor face, up from 8.6 mm
 on r1. A 45 mm bolt measured under the head projects 34.4 mm beyond that face
 when seated, down from 36.4 mm. The roof rises with the seats to keep the
 3.7 mm head pockets. Three Ø6.6 mm pockets have a 0.8 mm × 45° chamfer
-(Ø8.2 mm at the outside face). The pocket beside the power LED has a
-0.3 mm × 45° chamfer (Ø7.2 mm), leaving a 0.37 mm web at the LED opening. Check the bolt seats clamp the stack before the tips
+(Ø8.2 mm at the outside face). The pocket beside the power LED retains its
+0.3 mm × 45° chamfer (Ø7.2 mm). Check the bolt seats clamp the stack before the tips
 bottom out on the actual motor.
 
 The two USB-C mouths are on 13 mm centers. Their modeled 8.94 × 3.20 mm
@@ -36,22 +36,35 @@ per side. The PCB header stays inside the enclosure. Check insertion and removal
 with the wired plug since the printed fit and header placement can vary.
 [JST PH housing drawing](https://www.jst-mfg.com/product/pdf/eng/ePH.pdf)
 
-Each LED has a Ø3.0 mm circular through-hole in the −X wall and a Ø1.5 mm
-top hole. The side holes are centered 1.5 mm above the PCB top and aligned in
-Y with the LEDs. Print the shell flat top down and the tray motor face down.
-Check the printed side holes, slide clearance and indicator visibility on a
-first fit with the v1.0.58 board.
+## Choose one status indicator
 
-![Previous enclosure, full USB surround, and exploded cover and spacer](../../dist/assets/nema17-single-shell/full-usb-surround.png)
+All R5 covers have a single indicator above D_STATUS at X −14.90, Y −7.90 mm
+with USB facing +Y. The power LED and both side openings are covered.
+Print the cover flat face down and the R3 spacer motor face down.
+[Download the parts](../../dist/assets/nema17-single-shell/).
 
-Run the builder with `--single-shell` to check the geometry and export the two
-parts as STEP and STL and the assembly as STEP. The builder checks the screw
-seats, both LED bores and their rims, and clearance as the shell passes over
-the PCB, its components and the tray. Downloads are in
-[`dist/assets/nema17-single-shell/`](../../dist/assets/nema17-single-shell/).
+* **Recessed clear bolt** (standard STL, STEP and assembly). Use an M2 × 6 mm
+  pan head, 0.4 mm pitch, up to Ø4.0 × 1.6 mm. The Ø4.6 × 1.9 mm recess
+  puts the head at least 0.30 mm below the face in CAD. The Ø1.8 mm pilot
+  has 1.50 mm of engagement. A 6 mm shank stops 1.04 mm above the LED.
+  **Do not use an 8 mm screw.** Check the length under the head. Example
+  [clear polycarbonate screw](https://www.nbk1560.com/en/products/specialscrew/nedzicom/lightweight/SPC-P/SPC-M2-P/SPC-M2-6-P/).
+  If the clear screw binds, prepare the threads off the PCB with a matching
+  steel screw or tap. Clear any debris before fitting the cover.
+* **Smooth press-fit lens** (r5-press-fit). Use the
+  [Bivar PLPC2-8MM](https://www.bivar.com/parts_content/Datasheets/PLPC2-XXX.pdf).
+  The Ø2 mm bore has a 60° countersink 0.20 mm deep. Check the printed size
+  on the coupon and finish the hole to the drawing if needed. Press the lens
+  flush with the face off the board. Nominal tip clearance is 0.94 mm.
+* **Two-color window** (3MF). The Ø3.4 × 0.30 mm clear disk spans a Ø1.8 mm
+  light path. The 0.8 mm rim bonds to the next layer. No insert is needed.
+  The H2S 0.8 mm nozzle project uses transparent PLA in slot 2 first, then
+  black PLA in slot 1. The 0.30 mm first layer contains the only color change.
+  The remaining layers are 0.20 mm. Check the small clear disk stays on the bed.
 
-The former enclosure with the seam at PCB height was retired. Its CAD is
-available in [the r2 design history](https://github.com/tscircuit/motorcontrol/tree/31cf9f4dedb0492f26a359a099b19cc8f46deccd/mechanical/nema17-flat-top-enclosure).
+The fit coupon has the M2 recess on the larger opening and the press fit on
+the smaller one. Check flatness, retention and LED visibility on a real print.
+The assembly STEP contains the recessed cover and R3 spacer only.
 
 ## Rebuild CAD
 
@@ -62,6 +75,11 @@ python3 -m venv .venv-enclosure
 .venv-enclosure/bin/pip install -r mechanical/nema17-flat-top-enclosure/requirements.txt
 .venv-enclosure/bin/python mechanical/nema17-flat-top-enclosure/build-cad.py --single-shell
 ```
+
+Exports go to `models/`. For the two-color project import `r5-shell.stl` and
+`r5-window.stl` together as parts of one object, keeping their relative positions.
+Assign shell to 1 and window to 2, with first-layer sequence 2 then 1. Keep the
+supplied project's H2S settings and verify the tool changes after slicing.
 
 `component-envelopes-v1.0.58.json` holds one bounding box per placed
 component. To regenerate it for a new board revision, download the release's

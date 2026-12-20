@@ -39,7 +39,7 @@ PITCH = 31.0
 BORE_D = 3.6
 HEAD_POCKET_D = 6.6
 HEAD_ENTRY_CHAMFER = 0.8  # 45 degree lead-in at the outside face
-POWER_LED_CORNER_CHAMFER = 0.3  # retain the roof web next to D_PWR
+POWER_LED_CORNER_CHAMFER = 0.3  # preserve the R5 mounting pockets
 POST_D = 8.4
 POST_FOOT_D = 6.4        # the board keeps a 6.5 mm circle clear around each bolt
 POST_FOOT_H = 1.8        # foot height, clears every small part near the bolts
@@ -59,9 +59,16 @@ J1_MODEL_DX = -2.5
 
 VENTS = False            # True adds v4-style slots on the -X and -Y walls
 
-# ---- indicator LEDs: through-holes in the roof and the −X wall ---------------
+# ---- one open pilot over D_STATUS, all other LED locations solid ------------
 LEDS = ("D_PWR", "D_STATUS")   # green power LED, RGB status LED
-LED_HOLE_D = 1.5
+OLD_POWER_HOLE_D = 1.5  # used only to check closure
+M2_LENGTH = 6.0  # under the head
+HEAD_D, HEAD_HEIGHT = 4.0, 1.6  # maximum intended clear M2 pan head
+RECESS_D, RECESS_DEPTH = 4.6, 1.9
+PIPE_D, PIPE_LENGTH = 2.0, 8.0  # Bivar PLPC2-8MM
+SINK_DEPTH = 0.2  # 60 degree included angle
+WINDOW_D, WINDOW_DEPTH = 3.4, 0.30  # one H2S first layer, 0.8 mm overlap per side
+M2_PILOT_D = 1.8  # straight, unthreaded through the roof
 
 # The cover lowers offset toward USB, slides rearward, then seats on the PCB.
 SINGLE_SHELL_SEAT_RISE = 2.0  # shorten 45 mm bolt projection into the motor
@@ -166,12 +173,10 @@ def jst_plug_path(gap):
 
 
 def led_axes():
-    """(x, y, top of the LED body) for each indicator LED."""
-    out = []
+    """(name, x, y, top of the LED body) for each indicator LED."""
     for name in LEDS:
         lo, hi = ENV[name]["min"], ENV[name]["max"]
-        out.append(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2]))
-    return out
+        yield name, (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2]
 
 
 def build_inset_tray():
@@ -189,6 +194,21 @@ def build_inset_tray():
 def side_led_bore(y, diameter, x0, x1):
     return cq.Solid.makeCylinder(diameter / 2, x1 - x0,
                                  cq.Vector(x0, y, SIDE_LED_Z), cq.Vector(1, 0, 0))
+
+
+def status_cut(part, x, y, top, kind):
+    """Cut from outside the roof. The window sits over an open light path."""
+    diameter = PIPE_D if kind == "press-fit" else M2_PILOT_D
+    part = part.cut(cyl(diameter, top - 4, top + 1, x, y))
+    if kind == "press-fit":
+        radius = diameter / 2
+        sink = cq.Solid.makeCone(radius, radius + SINK_DEPTH * math.tan(math.radians(30)),
+                                 SINK_DEPTH, cq.Vector(x, y, top - SINK_DEPTH))
+        return part.cut(sink)
+    if kind == "window":
+        return part.cut(cyl(WINDOW_D, top - WINDOW_DEPTH, top + 1, x, y))
+    assert kind == "bolt"
+    return part.cut(cyl(RECESS_D, top - RECESS_DEPTH, top + 1, x, y))
 
 
 def build_enclosure():
@@ -223,9 +243,6 @@ def build_enclosure():
         shell = shell.cut(usb_body_box(port, CLEAR, bottom-1))
         shell = shell.cut(usb_profile(port, FIT, HALF_Y-1, 30))
     shell = shell.cut(jst_plug_path(CLEAR))
-    for x, y, z in led_axes():
-        shell = shell.cut(cyl(LED_HOLE_D, z, top + 1, x, y))
-        shell = shell.cut(side_led_bore(y, SIDE_LED_D, -30, -HALF_X + 1))
     if VENTS:
         for t in (-10, -5, 0, 5, 10):
             shell = shell.cut(box(-30, -HALF_X + 1, t - 0.6, t + 0.6, PCB_TOP + 1.6, PCB_TOP + 5.0))
@@ -245,7 +262,7 @@ def build_enclosure():
 
 
 # ================================== checks ====================================
-def check(spacer, enclosure):
+def check(spacer, enclosure, kind):
     top, seat_z = TOP + SINGLE_SHELL_SEAT_RISE, SEAT_Z + SINGLE_SHELL_SEAT_RISE
     pcb = outline(0, PCB_BOTTOM, PCB_TOP).val()
     problems = []
@@ -278,25 +295,39 @@ def check(spacer, enclosure):
             probe = cyl(0.1, seat_z - 0.25, seat_z - 0.05, px, py)
             assert abs(enclosure.intersect(probe).Volume() - probe.Volume()) < 1e-7, ("seat", x, y, a)
     assert spacer.intersect(cyl(ROTOR_CLEARANCE_D - 0.02, -1, 30)).Volume() < 1e-6
-    for x, y, z in led_axes():
-        # clear line of sight from the LED body straight up through the roof
-        assert enclosure.intersect(cyl(LED_HOLE_D - 0.02, z, top + 1, x, y)).Volume() < 1e-6, ("led", x, y)
-        # and plastic all the way round the hole where it leaves the top face
-        for a in range(0, 360, 15):
-            r = LED_HOLE_D / 2 + 0.2
-            probe = cyl(0.1, top - 0.3, top - 0.1, x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a)))
-            assert abs(enclosure.intersect(probe).Volume() - probe.Volume()) < 1e-7, ("led rim", x, y, a)
-        # A clear bore through the wall with an unbroken annulus on both sides.
-        outer, inner = -(HALF_X + D_OUT) + 0.01, -(HALF_X + D_IN) - 0.01
-        bore = side_led_bore(y, SIDE_LED_D - 0.02, outer - 1, inner + 0.02)
-        assert enclosure.intersect(bore).Volume() < 1e-6, ("side LED bore", x, y)
-        sight = side_led_bore(y, 0.5, outer - 1, x)
-        assert enclosure.intersect(sight).Volume() < 1e-6, ("side LED", x, y)
-        rim = side_led_bore(y, SIDE_LED_D + 0.4, outer, inner).cut(
-            side_led_bore(y, SIDE_LED_D + 0.02, outer, inner))
-        assert rim.cut(enclosure).Volume() < 1e-6, ("side LED rim", x, y)
+    outer, inner = -(HALF_X + D_OUT) + 0.01, -(HALF_X + D_IN) - 0.01
+    for name, x, y, z in led_axes():
+        wall = side_led_bore(y, SIDE_LED_D, outer, inner)
+        assert wall.cut(enclosure).Volume() < 1e-6, ("closed side", name)
+        if name == "D_PWR":
+            cap = cyl(OLD_POWER_HOLE_D, CEILING, top, x, y)
+            assert cap.cut(enclosure).Volume() < 1e-6, "closed power indicator"
+            continue
+        if kind == "bolt":
+            seat = top - RECESS_DEPTH
+            assert RECESS_DEPTH - HEAD_HEIGHT >= 0.29 and RECESS_D - HEAD_D >= 0.59
+            assert seat - CEILING >= 1.49
+            pocket_d, shaft_d, tip_z = RECESS_D, M2_PILOT_D, seat - M2_LENGTH
+        elif kind == "window":
+            seat = top - WINDOW_DEPTH
+            pocket_d, shaft_d, tip_z = WINDOW_D, M2_PILOT_D, CEILING
+        else:
+            seat = top - SINK_DEPTH
+            pocket_d, shaft_d, tip_z = PIPE_D, PIPE_D, top - PIPE_LENGTH
+        assert cyl(pocket_d, seat, top + 1, x, y).intersect(enclosure).Volume() < 1e-6
+        pilot = cyl(shaft_d, z, top + 1, x, y)
+        assert pilot.intersect(enclosure).Volume() < 1e-6, "blocked pilot"
+        land = cyl(pocket_d + 0.4, CEILING, seat, x, y).cut(pilot)
+        assert land.cut(enclosure).Volume() < 1e-6, "seat and pilot wall"
+        if kind == "window":
+            continue
+        assert tip_z - z >= 0.9, "LED clearance"
+        shaft = cyl(2, tip_z, CEILING, x, y)
+        assert shaft.intersect(enclosure).Volume() < 1e-6, ("light pipe", kind)
+        for ref in ENV:
+            assert shaft.intersect(env_box(ref, CLEAR)).Volume() < 1e-6, (kind, ref)
     assert not problems, problems
-    # the top face is one flat plane apart from the four pockets
+    # the top face is one flat plane apart from the four pockets and pilot
     top_faces = [f for f in enclosure.Faces() if abs(f.Center().z - top) < 1e-6 and f.geomType() == "PLANE"]
     assert len(top_faces) == 1, len(top_faces)
     return top_faces[0].Area()
@@ -331,8 +362,17 @@ def assembly_paths(gap):
 
 def export_single_shell():
     tray = build_inset_tray()
-    shell = build_enclosure()
-    check(tray, shell)
+    blank = build_enclosure()
+    top = TOP + SINGLE_SHELL_SEAT_RISE
+    (x, y), = [(x, y) for name, x, y, _ in led_axes() if name == "D_STATUS"]
+    shells = {}
+    for kind in ("bolt", "press-fit", "window"):
+        shell = status_cut(blank, x, y, top, kind).clean()
+        check(tray, shell, kind)
+        shells[kind] = shell
+
+    # The uncut blank is the worst case for cable and assembly clearance.
+    shell = blank
 
     for name, path in assembly_paths(FIT - 0.015):
         assert shell.intersect(path).Volume() < 1e-6, ("assembly path", name)
@@ -345,14 +385,34 @@ def export_single_shell():
             assert part.intersect(overmold).Volume() < 1e-6, "USB plug shoulder"
     for part in (shell, tray):
         assert part.intersect(jst_plug_path(CLEAR-0.01)).Volume() < 1e-6, "JST plug path"
+
+    def roof_down(solid):
+        return solid.rotate((0, 0, 0), (1, 0, 0), 180).translate((0, 0, top))
+
     assembly = cq.Assembly(name="NEMA17 single-shell enclosure")
-    for name, revision, solid, color in (("cover", "r5", shell, (0.19, 0.23, 0.28)),
+    for name, revision, solid, color in (("cover", "r5", shells["bolt"], (0.19, 0.23, 0.28)),
                                          ("tray", "r3", tray, (0.25, 0.29, 0.33))):
         stem = str(OUT / f"tscircuit-nema17-single-shell-{name}-{revision}")
         cq.exporters.export(solid, stem + ".step")
-        cq.exporters.export(solid, stem + ".stl", tolerance=0.02, angularTolerance=0.1)
+        printable = roof_down(solid) if name == "cover" else solid
+        cq.exporters.export(printable, stem + ".stl", tolerance=0.02,
+                            angularTolerance=0.05 if name == "cover" else 0.1)
         assembly.add(solid, name=name, color=cq.Color(*color))
     assembly.export(str(OUT / "tscircuit-nema17-single-shell-assembly-r5.step"))
+
+    press = shells["press-fit"]
+    cq.exporters.export(press, str(OUT / "r5-press-fit.step"))
+    window = cyl(WINDOW_D, top - WINDOW_DEPTH, top, x, y)
+    assert shells["window"].intersect(window).Volume() < 1e-6
+    assert len(shells["window"].fuse(window).Solids()) == 1
+    for name, solid in (("press-fit", press), ("shell", shells["window"]), ("window", window)):
+        cq.exporters.export(roof_down(solid), str(OUT / f"r5-{name}.stl"),
+                            tolerance=0.02, angularTolerance=0.05)
+
+    coupon = box(-10, 10, -5, 5, CEILING, top)
+    for cx, kind in ((-5, "bolt"), (5, "press-fit")):
+        coupon = status_cut(coupon, cx, 0, top, kind)
+    cq.exporters.export(roof_down(coupon), str(OUT / "r5-fit-test.stl"), angularTolerance=0.05)
 
 
 def main():
