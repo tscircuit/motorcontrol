@@ -187,7 +187,7 @@ export function MotorsPage({ store, onNavigate }: { store: MotorStore; onNavigat
         ) : (
           <p className="unsupported" role="alert">
             This browser can't talk to USB devices. Open this page in Chrome or Edge on a computer, or use{" "}
-            <a href="https://github.com/tscircuit/tscircuit-desktop/releases?q=motorcontrol">Motorcontrol Desktop</a>.
+            <a href="desktop.html">Motorcontrol Desktop</a>.
           </p>
         )}
       </main>

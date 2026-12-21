@@ -4,7 +4,7 @@ import { firmwareState } from "./firmware";
 import { MotorPreview } from "./MotorPreview";
 import type { MotorStore } from "./store";
 
-const desktopUrl = "https://github.com/tscircuit/tscircuit-desktop/releases?q=motorcontrol";
+const desktopUrl = "desktop.html";
 
 const boardNames: Record<string, string> = {
   rp2040_drv8825: "NEMA17 · DRV8825",

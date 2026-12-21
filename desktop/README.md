@@ -2,7 +2,7 @@
 
 The companion opens a private loopback address in your default browser and serves the dashboard files bundled from `dist/`. Bench, single stepper, two- and three-axis gantry, BLDC, songs, assets and firmware use the same pages as the website. The native process uses pySerial to open USB serial devices. Keep the companion tab visible while moving. Disconnect before changing dashboards. **Quit desktop** shuts down the companion and releases its serial handles.
 
-[Signed downloads for Apple silicon and Windows x64](https://github.com/tscircuit/tscircuit-desktop/releases?q=motorcontrol). Open the DMG and copy the app to Applications, or run the Windows executable. On Linux, run the source with Python 3.10+ and pySerial, USB serial permissions and a desktop automounter.
+[Signed downloads for Apple silicon and Windows x64](https://motorcontrol.tscircuit.com/desktop.html). Open the DMG and copy the app to Applications, or run the Windows executable. On Linux, run the source with Python 3.10+ and pySerial, USB serial permissions and a desktop automounter.
 
 ## Bulk flash and spin test
 
