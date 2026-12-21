@@ -1,0 +1,20 @@
+.downloads { text-align: center; padding-top: clamp(2rem,5vw,4rem) }
+.downloads h1 { font-size: clamp(2rem,4.5vw,3rem); letter-spacing: -.05em }
+.downloads .lede { margin: .9rem auto 0; max-width: 35rem }
+.installers, .releaseLinks { display: flex; gap: .85rem; flex-wrap: wrap; justify-content: center }
+.installers { margin-top: 1.8rem }
+.installer { background: var(--blue); padding: .9rem 1.4rem; border-radius: .65rem; min-width: 17.5rem; display: flex; gap: 1rem; align-items: center; color: white; text-align: left; font-size: 1rem; text-decoration: none; font-weight: 600 }
+.installer:hover { background: var(--blue-dark) }
+.installer small { display: block; margin-top: .22rem; font-weight: 450; font-size: .84rem; color: #e7f0ff }
+.releaseLinks { margin: 1.1rem 0 0; gap: 1.3rem; font-size: .89rem }
+.walkthrough { display: grid; grid-template-columns: .9fr 1.5fr; align-items:center; text-align: left; gap: clamp(1.5rem,5vw,5rem); border-top: 1px solid var(--line); padding-top: 2.4rem; margin-top: 2.8rem }
+.walkthrough h2 { margin: 0; font-size:1.6rem; letter-spacing:-.035em }
+.walkthrough p, .walkthrough ol { color: var(--muted); line-height: 1.52; margin: .8rem 0 }
+.walkthrough strong { color: var(--ink) }
+.walkthrough ol { padding-left: 1.2rem }
+.walkthrough li { margin: .8rem 0; padding-left: .25rem }
+.walkthrough li::marker { font-weight: 600; color: var(--blue) }
+.walkthrough figure { margin: 0; text-align: center }
+.walkthrough img { width:100%; height:auto; display:block; border-radius: .7rem; border:1px solid var(--line); box-shadow:0 6px 24px #16243910 }
+.walkthrough figcaption { font-size: .79rem; margin-top: .8rem; color:var(--muted) }
+@media (max-width: 50rem) { .walkthrough { grid-template-columns: 1fr } }

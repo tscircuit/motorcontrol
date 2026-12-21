@@ -44,9 +44,9 @@ export function SiteHeader({ page, onNavigate, firmwareAlert, desktop }: SiteHea
             {firmwareAlert ? <span className="navAlert" title="A firmware update is available">!</span> : null}
           </a>
           {desktop ? (
-            <a href="/_desktop/batch.html">Bulk flash</a>
+            <a className="desktopLink" href="/_desktop/batch.html">Bulk flash</a>
           ) : (
-            <a href="https://github.com/tscircuit/tscircuit-desktop/releases?q=motorcontrol" target="_blank" rel="noopener noreferrer" title="Download Motorcontrol Desktop">Desktop</a>
+            <a className="desktopLink" href="desktop.html" aria-current={current("desktop.html")} target={onNavigate ? "_blank" : undefined} rel="noopener noreferrer" title="Download Motorcontrol Desktop">Desktop</a>
           )}
           <a href="assets.html" aria-current={current("assets.html")}>Printable parts</a>
           <a href={howToVideo} target="_blank" rel="noopener noreferrer">

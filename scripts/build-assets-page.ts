@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SiteHeader } from "../src/site-header";
+import { DesktopPage } from "../src/desktop-page";
 import { AssetsPage } from "../src/assets-page";
 import { enclosureCatalogs } from "../src/enclosure-catalog";
 
@@ -61,6 +62,11 @@ async function main(): Promise<void> {
 </html>
 `);
   }
+  await writeFile(
+    "dist/desktop.html",
+    "<!doctype html>\n<!-- Generated from src/desktop-page.tsx. -->\n" +
+      renderToStaticMarkup(createElement(DesktopPage)) + "\n",
+  );
   await writeFile(
     "dist/assets.html",
     "<!doctype html>\n<!-- Generated from src/assets-page.tsx; edit the TSX source. -->\n" +
