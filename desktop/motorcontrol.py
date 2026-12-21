@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlsplit
 import webbrowser
 
 import firmware
+import station
 
 HERE = Path(__file__).resolve().parent
 WEB = (HERE if getattr(sys, "frozen", False) else HERE.parent) / "dist"
@@ -23,6 +24,7 @@ class Desktop:
     def __init__(self):
         self.lock = threading.RLock()
         self.sessions = {}
+        self.station = station.Station(self.lock)
         self.updating = False
         self.active = time.monotonic()
 
@@ -43,13 +45,18 @@ class Desktop:
         self.active = time.monotonic()
         if op == "ping":
             return True
+        if op.startswith("batch-"):
+            with self.lock:
+                if self.sessions or self.updating:
+                    raise ValueError("Disconnect the other dashboard before opening Bulk flash.")
+                return self.station.handle(op.removeprefix("batch-"), data)
         if op == "ports":
             return [{"path": p.device, "label": p.product or p.description}
                     for p in firmware.ports()]
         if op == "open":
             with self.lock:
                 path = data["path"]
-                if self.updating or any(s["port"].port == path for s in self.sessions.values()):
+                if self.updating or self.station.active or any(s["port"].port == path for s in self.sessions.values()):
                     raise ValueError("This controller is in use. Disconnect its other dashboard.")
                 port = firmware.open_port(path)
                 try:
@@ -64,7 +71,7 @@ class Desktop:
                 return key
         if op in ("identify", "flash"):
             with self.lock:
-                if self.sessions or self.updating:
+                if self.sessions or self.updating or self.station.active:
                     raise ValueError("Disconnect every dashboard before updating.")
                 self.updating = True
             try:
@@ -140,8 +147,8 @@ class Handler(BaseHTTPRequestHandler):
             op = self.path.removeprefix("/api/")
             if op == "quit":
                 with self.server.desktop.lock:
-                    if self.server.desktop.updating:
-                        raise ValueError("Wait for the firmware update to finish.")
+                    if self.server.desktop.updating or self.server.desktop.station.active:
+                        raise ValueError("Stop motion and wait for the operation to finish.")
                     self.server.stopping.set()
                 result = True
             else:
@@ -164,14 +171,19 @@ def make_server():
 
 def main():
     server = make_server()
-    url = f"http://{server.host}/#desktop={server.token}"
+    page = "/_desktop/batch.html" if "--batch" in sys.argv else "/"
+    url = f"http://{server.host}{page}#desktop={server.token}"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         if "--smoke-test" in sys.argv:
             from urllib.request import urlopen
             assert b"/_desktop/bridge.js" in urlopen(url.split("#")[0]).read()
+            import ss8812t
             assert firmware.MANIFEST
+            ss8812t.check_image()
+            assert (ss8812t.HERE / ss8812t.PROGRAMMER).is_file()
+            assert b"Bulk flash" in urlopen(f"http://{server.host}/_desktop/batch.html").read()
             return
         webbrowser.open(url)
         while not server.stopping.wait(1):
@@ -181,7 +193,7 @@ def main():
                 for key, session in list(state.sessions.items()):
                     if now - session["seen"] > 8:
                         state.close(key)
-                if not state.updating and now - state.active > 180:
+                if not state.updating and not state.station.active and now - state.active > 180:
                     break
     finally:
         server.shutdown()

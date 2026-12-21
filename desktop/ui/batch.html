@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bulk flash · Motorcontrol Desktop</title>
+  <link rel="icon" href="/assets/tscircuit-mark.png">
+  <link rel="stylesheet" href="/site-nav.css">
+  <link rel="stylesheet" href="batch.css">
+  <script defer src="batch.js"></script>
+</head>
+<body>
+<header class="siteHeader">
+  <nav class="siteNav" aria-label="Motorcontrol">
+    <a class="brand" href="/"><img src="/assets/tscircuit-mark.png" alt="tscircuit">Motorcontrol</a>
+    <div class="navItems">
+      <a href="/">Motors</a><a href="/firmware.html">Firmware</a>
+      <a href="batch.html" aria-current="page">Bulk flash</a><a href="/assets.html">Printable parts</a>
+    </div>
+  </nav>
+</header>
+<main>
+  <div class="titlebar">
+    <div>
+      <span class="eyebrow">NEMA17 &nbsp; / &nbsp; CH32X035G8R6 + SS8812T</span>
+      <h1>Bulk flash</h1>
+    </div>
+    <button id="stop" class="danger" disabled><svg viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2" fill="currentColor"/></svg>Stop all tests <kbd>Esc</kbd></button>
+  </div>
+  <div class="summary">
+    <div><span id="online">0</span>Connected</div>
+    <div><span id="ready">0</span>In BOOT</div>
+    <div><span id="verified">0</span>Flash verified</div>
+    <div><span id="turned">0</span>Spin confirmed</div>
+    <div class="version">Target firmware<strong id="version">—</strong></div>
+  </div>
+  <section class="panel">
+    <div class="toolbar">
+      <div class="live"><span class="dot"></span><span id="status" role="status">Scanning USB…</span></div>
+      <div class="actions">
+        <button id="boot" disabled>Enter BOOT</button>
+        <button id="spin" disabled><svg viewBox="0 0 16 16"><path d="M4 2.5v11L13 8z"/></svg>Spin test</button>
+        <button id="flash" class="primary" disabled><svg viewBox="0 0 16 16"><path d="M9.5 1 2.7 9h4.5L6 15l7.3-8.6H9z"/></svg>Flash selected</button>
+      </div>
+    </div>
+    <div id="error" class="issue" role="alert" hidden></div>
+    <div id="issues" class="issue" hidden></div>
+    <div class="selection">
+      <span id="selected">0 selected</span>
+      <button class="link" id="selectFlash" disabled>Select BOOT</button>
+      <button class="link" id="selectSpin" disabled>Select testable</button>
+      <button class="link" id="deselect" disabled>Clear</button>
+    </div>
+    <div id="table">
+      <div class="row columns" aria-hidden="true"><span></span><span>Board / USB</span><span>Connection</span><span>Firmware</span><span>PWR / Temp</span><span>Batch result</span></div>
+      <div id="rows"></div>
+    </div>
+    <div id="empty">
+      <svg width="50" height="50" viewBox="0 0 50 50" aria-hidden="true"><rect x="4" y="5" width="42" height="40" rx="6"/><circle cx="12" cy="13" r="2"/><circle cx="38" cy="13" r="2"/><path d="M14 23h22m-16 0v6m5-6v6m5-6v6"/><rect x="9" y="36" width="13" height="10" rx="2"/><rect x="28" y="36" width="13" height="10" rx="2"/></svg>
+      <h2>Connect your first board</h2>
+      <p>Leave PWR unplugged. Hold BOOT, connect DATA, then release BOOT. Boards appear here automatically.</p>
+    </div>
+    <div class="foot"><span id="hint">Select boards to start a batch.</span><div class="actions"><button id="csv" class="link" disabled>Export CSV</button><button id="clear" class="link" disabled>New batch</button></div></div>
+  </section>
+  <section class="guide" aria-label="Procedure">
+    <div><h2><b>1</b>Connect DATA</h2><p>Leave PWR empty. Hold BOOT while plugging in each board. For a running controller, select it and choose <strong>Enter BOOT</strong>.</p></div>
+    <div><h2><b>2</b>Flash &amp; verify</h2><p>Select up to eight matching boards. Wait for <strong>Verified</strong>. If prompted, reconnect DATA without pressing BOOT.</p></div>
+    <div><h2><b>3</b>Test the motor</h2><p>Secure the motor, clear the shaft and connect a 9 V PD supply to PWR. Watch the shaft during the one-turn test and record the result.</p></div>
+  </section>
+</main>
+<template id="boardTemplate">
+  <div class="row board">
+    <input type="checkbox">
+    <div class="ident"><code></code><small class="path"></small></div>
+    <div><strong class="pill"></strong><small class="motion"></small></div>
+    <div><strong class="fw"></strong><button class="link blink">Blink LED</button></div>
+    <div><span class="volts"></span><small class="temp"></small></div>
+    <div class="result"><strong></strong><small></small><div class="judge"><button data-result="turned">Turned</button><button data-result="failed">Didn’t turn</button></div></div>
+  </div>
+</template>
+<dialog id="confirm">
+  <h2 id="title"></h2>
+  <p id="detail"></p><p id="targets"></p>
+  <label><input type="checkbox" id="consent"><span id="checkLabel"></span></label>
+  <div class="actions"><button id="cancel">Cancel</button><button id="go" class="primary" disabled>Continue</button></div>
+</dialog>
+</body>
+</html>

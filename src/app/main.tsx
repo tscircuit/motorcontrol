@@ -83,7 +83,7 @@ function App() {
   };
   return (
     <>
-      <SiteHeader page={page} onNavigate={navigate} firmwareAlert={store.anyOutdated} />
+      <SiteHeader page={page} desktop={!!store.desktop} onNavigate={navigate} firmwareAlert={store.anyOutdated} />
       {page === "firmware.html" ? <FirmwarePage store={store} /> : <MotorsPage store={store} onNavigate={navigate} />}
       <Toaster position="bottom-right" toastOptions={{ className: "toast" }} />
     </>

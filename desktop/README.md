@@ -4,7 +4,31 @@ The companion opens a private loopback address in your default browser and serve
 
 [Signed downloads for Apple silicon and Windows x64](https://github.com/tscircuit/tscircuit-desktop/releases?q=motorcontrol). Open the DMG and copy the app to Applications, or run the Windows executable. On Linux, run the source with Python 3.10+ and pySerial, USB serial permissions and a desktop automounter.
 
-## Firmware
+## Bulk flash and spin test
+
+Open **Bulk flash** in Motorcontrol Desktop. The scan runs on this computer, only while the batch page is open. Close other serial dashboards. This station targets the [v0.6.3 NEMA17 with CH32X035G8R6 and SS8812T](../firmware-c/nema17-ss8812t/README.md). It uses a separate programmer from the RP2040 updater.
+
+1. Leave every **PWR** port empty. Hold **BOOT** while connecting each **DATA** cable, then release BOOT. For a running SS8812T, select it and use **Enter BOOT** instead. **Blink LED** helps identify a controller running the application.
+2. Check each board model, then choose **Select BOOT** or check individual rows. Click **Flash selected** and confirm the DATA-only setup. The bootloader identifies its microcontroller but cannot identify the driver IC or check the PWR socket. Programming erases the previous application and resets position.
+3. Up to eight selected devices program in parallel. Each worker checks the expected UID on its own open USB handle before erase, writes the embedded v0.4.1 image, verifies it and requests reset. A dropped board, wrong UID or other error leaves that board unverified. On **Waiting for restart**, wait a few seconds, then reconnect the same DATA cable without holding BOOT if necessary. Keep PWR disconnected. **Verified** requires a matching application UID and firmware, a healthy phase timer, disabled outputs and no active voltage request. A running controller alone earns no flash credit.
+4. To test motion, secure the motors and clear their shafts. Connect a fixed 9 V USB-PD source to each selected PWR port. Choose **Select testable** or select individual rows, then **Spin test** and confirm. Each selected motor is commanded one forward revolution at up to 60 RPM. The station never requests elevated voltage. It sends a stop after the move. **Stop all tests**, Space and Esc cancel motion. Leaving the tab stops the test. Disconnect PWR if stop cannot be confirmed.
+5. Check actual shaft motion and mark **Turned** or **Didn’t turn**. The controller only reports electrical steps. Unplug PWR before preparing more boards. Unplugged boards keep their rows. **Export CSV** before **New batch** or quitting the app. The session counts unique IDs and stays in memory until cleared or the companion closes.
+
+The helper uses libusb. Windows requires WinUSB access to the **WCH bootloader** interface. Do not change the running board’s USB serial driver. Linux requires access to both USB interfaces. If a hub or OS exposes only one DATA port after a simultaneous reset, reconnect boards individually without BOOT to finish verification. Several boards can share the USB serial string CH17. Identity comes from the silicon UID.
+
+### Image and USB helper
+
+The bundled [SS8812T image](images/ss8812t-0.4.1.bin) was built from [ddd1a84](https://github.com/tscircuit/motorcontrol/commit/ddd1a842da539e90a7fe812d9b624e8f36a80c46) with the pinned ch32fun submodule, RISC-V GCC 16.2.0 and newlib headers. Its SHA-256 is `097cf98200ab58825ca06879ee0a41b5854af2ad8ae8e3ff91cf4de521df402f`. The package build checks this hash before compiling the image into the USB helper. A firmware update requires refreshing the binary, version, hash and station checks, then rebuilding the helper.
+
+The standalone [motorcontrol-isp helper](isp/) links [wchisp](https://github.com/ch32-rs/wchisp/tree/f51b1ce729d1b3e85e3756ce41c1fb29f1a39dd8). Its [GPLv2 license](isp/LICENSE), Rust source and locked dependencies are included with the build. Use stable Rust with Cargo and the platform C toolchain. Build from the repository root.
+
+```sh
+cargo build --release --locked --manifest-path desktop/isp/Cargo.toml
+cargo test --release --locked --manifest-path desktop/isp/Cargo.toml
+python desktop/motorcontrol.py --batch
+```
+
+## RP2040 firmware
 
 Unplug PWR and connect only the target board by DATA. On the **Firmware** page, connect the motor, select **Update**, then **Start update**. The page releases every controller it holds before handing the update to the native process. The updater checks the bundled SHA-256, requires an acknowledged stop, sends the native bootloader command, and writes to the single newly mounted RP2040 drive. Leave other USB devices in place throughout the update. It verifies the original device ID, board profile, firmware version and build fingerprint over serial after restart. Keep PWR disconnected if verification fails. For recovery, use the Firmware page's instructions and the correct UF2 for the physical PCB.
 
@@ -20,7 +44,7 @@ The exact source commits, hashes and expected build IDs are in [images/manifest.
 
 ## Development
 
-From the repository root, in a Python virtual environment:
+Install stable Rust and Cargo for the USB helper. Run these commands from the repository root in a Python virtual environment.
 
 ```sh
 python -m pip install -r desktop/requirements.txt

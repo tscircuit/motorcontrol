@@ -21,7 +21,9 @@ function Row({ device, store }: { device: MotorDevice; store: MotorStore }) {
       <MotorPreview family={device.kind === "nema8" ? "nema8" : device.board.family} dimmed={device.lost} />
       <div className="fwInfo"><h2>{device.name}</h2><p>CH32X035 · {device.last?.firmware_version ?? "Bench firmware"}</p></div>
       <div className="fwAction">
-        {device.caps.bootloader_supported ? (
+        {store.desktop && device.last?.board_id === "ch32x035_ss8812t_nema17" ? (
+          <a href="/_desktop/batch.html">Open Bulk flash</a>
+        ) : device.caps.bootloader_supported ? (
           <button type="button" disabled={!device.live} onClick={async () => {
             try {
               await device.send("bootloader");
@@ -29,7 +31,9 @@ function Row({ device, store }: { device: MotorDevice; store: MotorStore }) {
             } catch (error) { setBootStatus((error as Error).message); }
           }}>Enter WCH bootloader</button>
         ) : null}
-        <p className="fwStatus" role="status">{bootStatus || "Disconnect PWR before updating. Flash with wchisp."}</p>
+        <p className="fwStatus" role="status">{bootStatus || (device.last?.board_id === "ch32x035_ss8812t_nema17"
+          ? "Unplug PWR. Use Bulk flash in Motorcontrol Desktop for SS8812T v0.4.1."
+          : "Disconnect PWR before updating. Flash with wchisp.")}</p>
       </div>
     </li>
   );
@@ -129,8 +133,9 @@ export function FirmwarePage({ store }: { store: MotorStore }) {
       <section className="fwMore">
         <h2>Motorcontrol Desktop</h2>
         <p>
-          The desktop app for macOS and Windows updates RP2040 NEMA17 motors without the drive step, and works in any browser.{" "}
-          <a href={desktopUrl}>Download Motorcontrol Desktop</a>
+          Update RP2040 NEMA17 motors or flash and test up to eight CH32 SS8812T controllers at a time.{" "}
+          {store.desktop ? <a href="/_desktop/batch.html">Open Bulk flash</a>
+            : <a href={desktopUrl}>Download for macOS or Windows</a>}
         </p>
       </section>
 
