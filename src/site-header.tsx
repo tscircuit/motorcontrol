@@ -24,9 +24,10 @@ export interface SiteHeaderProps {
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
   /** A connected motor runs outdated firmware. */
   firmwareAlert?: boolean;
+  desktop?: boolean;
 }
 
-export function SiteHeader({ page, onNavigate, firmwareAlert }: SiteHeaderProps) {
+export function SiteHeader({ page, onNavigate, firmwareAlert, desktop }: SiteHeaderProps) {
   const inApp = (href: string) => (onNavigate ? (event: MouseEvent<HTMLAnchorElement>) => onNavigate(event, href) : undefined);
   const current = (href: string) => (page === href ? "page" as const : undefined);
   return (
@@ -42,6 +43,11 @@ export function SiteHeader({ page, onNavigate, firmwareAlert }: SiteHeaderProps)
             Firmware
             {firmwareAlert ? <span className="navAlert" title="A firmware update is available">!</span> : null}
           </a>
+          {desktop ? (
+            <a href="/_desktop/batch.html">Bulk flash</a>
+          ) : (
+            <a href="https://github.com/tscircuit/tscircuit-desktop/releases?q=motorcontrol" target="_blank" rel="noopener noreferrer" title="Download Motorcontrol Desktop">Desktop</a>
+          )}
           <a href="assets.html" aria-current={current("assets.html")}>Printable parts</a>
           <a href={howToVideo} target="_blank" rel="noopener noreferrer">
             <span className="navIconLabel">Instructions</span>

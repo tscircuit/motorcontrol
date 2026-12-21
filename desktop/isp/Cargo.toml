@@ -1,0 +1,15 @@
+[package]
+name = "motorcontrol-isp"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-2.0-only"
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+rusb = { version = "0.9.4", features = ["vendored"] }
+wchisp = { git = "https://github.com/ch32-rs/wchisp.git", rev = "f51b1ce729d1b3e85e3756ce41c1fb29f1a39dd8" }
+
+[profile.release]
+strip = true

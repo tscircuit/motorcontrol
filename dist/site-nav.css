@@ -115,12 +115,12 @@
   font-weight: 700;
   line-height: 1;
 }
-@media (max-width: 52rem) {
+@media (max-width: 62rem) {
   .siteNav { flex-wrap: wrap; gap: 0; padding-top: .8rem; }
   .navItems { width: 100%; justify-content: space-between; }
 }
 @media (max-width: 39rem) {
-  .navItems { gap: .25rem; }
+  .navItems { gap: .25rem; flex-wrap: wrap; }
   .navItems > a, .navGroup > summary { padding-inline: 0; font-size: clamp(.75rem, 3.6vw, .9375rem); }
   /* Keep the Instructions icon and its accessible name on phones. */
   .navIconLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

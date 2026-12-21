@@ -102,6 +102,7 @@
 
   // The Firmware page (src/app) drives the native updater through this.
   window.motorcontrolDesktop = {
+    batch: (operation, data, keepalive) => call("batch-" + operation, data, keepalive),
     identify: path => call("identify", {path}),
     flash: (path, expected) => call("flash", {path, expected})
   };

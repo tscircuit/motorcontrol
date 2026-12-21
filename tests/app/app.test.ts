@@ -224,8 +224,9 @@ test("CH32 NEMA17 uses the shared stepper card from either chooser and on reconn
     await device.signal("identify");
     await device.signal("beep");
     assert.deepEqual(commands.filter(c => c !== "status"), ["identify", "beep"]);
-    assert.equal(firmwareState(device.last, null).outdated, false);
+    assert.equal(firmwareState(device.last, null).outdated, true);
     assert.equal(firmwareState(device.last, null).image, null);
+    assert.equal(firmwareState({ ...device.last!, firmware_version: "0.4.1" }, null).outdated, false);
   }
 });
 

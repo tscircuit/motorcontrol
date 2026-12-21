@@ -286,6 +286,6 @@ aggregation and native capture-statistics regression checks.
 
 ## Motorcontrol Desktop
 
-[Native USB dashboards, NEMA17 firmware updates and desktop builds](desktop/README.md)
+[Download for Apple silicon or Windows x64](https://github.com/tscircuit/tscircuit-desktop/releases?q=motorcontrol). [Bulk flash](desktop/README.md#bulk-flash-and-spin-test) programs up to eight CH32 SS8812T NEMA17 boards in parallel. View connection status, verify startup, run a separate one-turn test and export a CSV. See [native USB dashboards, RP2040 updates and desktop builds](desktop/README.md).
 
 [NEMA17 kit booklet](dist/manual/NEMA17-Kit-Booklet.pdf) · [Duplex print sheet](dist/manual/NEMA17-Kit-Booklet-Duplex-Print.pdf) · [Editable Word file](docs/manual/NEMA17-Kit-Booklet.docx)
