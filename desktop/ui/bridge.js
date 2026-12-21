@@ -108,6 +108,7 @@
   };
 
   addEventListener("DOMContentLoaded", () => {
+    if (document.querySelector('link[href="/_desktop/mac.css"]')) return;
     const bar = document.createElement("footer");
     bar.className = "native-footer";
     bar.innerHTML = '<img src="/_desktop/logo.png" alt="tscircuit" width="74"> <span>Motorcontrol Desktop · Native USB</span> <button type="button">Quit desktop</button>';

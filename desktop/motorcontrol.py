@@ -5,6 +5,7 @@ import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import secrets
+from socketserver import TCPServer
 import sys
 import threading
 import time
@@ -23,10 +24,22 @@ UI = (HERE / "ui").resolve()
 class Desktop:
     def __init__(self):
         self.lock = threading.RLock()
+        self.stopping = threading.Event()
         self.sessions = {}
         self.station = station.Station(self.lock)
         self.updating = False
         self.active = time.monotonic()
+
+    def request_quit(self):
+        with self.lock:
+            if self.updating or self.station.active:
+                return False
+            self.stopping.set()
+            return True
+
+    def require_running(self):
+        if self.stopping.is_set():
+            raise ValueError("Motorcontrol Desktop is closing.")
 
     def close(self, key):
         with self.lock:
@@ -47,6 +60,7 @@ class Desktop:
             return True
         if op.startswith("batch-"):
             with self.lock:
+                self.require_running()
                 if self.sessions or self.updating:
                     raise ValueError("Disconnect the other dashboard before opening Bulk flash.")
                 return self.station.handle(op.removeprefix("batch-"), data)
@@ -55,6 +69,7 @@ class Desktop:
                     for p in firmware.ports()]
         if op == "open":
             with self.lock:
+                self.require_running()
                 path = data["path"]
                 if self.updating or self.station.active or any(s["port"].port == path for s in self.sessions.values()):
                     raise ValueError("This controller is in use. Disconnect its other dashboard.")
@@ -71,6 +86,7 @@ class Desktop:
                 return key
         if op in ("identify", "flash"):
             with self.lock:
+                self.require_running()
                 if self.sessions or self.updating or self.station.active:
                     raise ValueError("Disconnect every dashboard before updating.")
                 self.updating = True
@@ -132,6 +148,8 @@ class Handler(BaseHTTPRequestHandler):
         content = file.read_bytes()
         if file.suffix == ".html":
             content = content.replace(b"<head>", b'<head><script src="/_desktop/bridge.js"></script>', 1)
+            if self.server.native_window:
+                content = content.replace(b"</head>", b'<link rel="stylesheet" href="/_desktop/mac.css"></head>', 1)
         self.reply(200, content, mimetypes.guess_type(file.name)[0] or "application/octet-stream")
 
     def do_POST(self):
@@ -146,10 +164,8 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             op = self.path.removeprefix("/api/")
             if op == "quit":
-                with self.server.desktop.lock:
-                    if self.server.desktop.updating or self.server.desktop.station.active:
-                        raise ValueError("Stop motion and wait for the operation to finish.")
-                    self.server.stopping.set()
+                if not self.server.desktop.request_quit():
+                    raise ValueError("Stop motion and wait for the operation to finish.")
                 result = True
             else:
                 result = self.server.desktop.handle(op, data)
@@ -160,22 +176,47 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(code, json.dumps(body).encode(), "application/json")
 
 
-def make_server():
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+class LoopbackServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer normally does a reverse DNS lookup here. The fixed
+        # loopback address is already the name the private dashboard uses.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+def make_server(native_window=False):
+    server = LoopbackServer(("127.0.0.1", 0), Handler)
+    server.native_window = native_window
     server.host = f"127.0.0.1:{server.server_port}"
     server.token = secrets.token_urlsafe(32)
     server.desktop = Desktop()
-    server.stopping = threading.Event()
+    server.stopping = server.desktop.stopping
     return server
 
 
+def monitor(state, expire):
+    while not state.stopping.wait(1):
+        with state.lock:
+            now = time.monotonic()
+            for key, session in list(state.sessions.items()):
+                if now - session["seen"] > 8:
+                    state.close(key)
+            if expire and now - state.active > 180:
+                state.request_quit()
+
+
 def main():
-    server = make_server()
+    native = sys.platform == "darwin" and getattr(sys, "frozen", False) and "--browser" not in sys.argv
+    server = make_server(native_window=native)
     page = "/_desktop/batch.html" if "--batch" in sys.argv else "/"
     url = f"http://{server.host}{page}#desktop={server.token}"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
+        if native:
+            import mac_window
+            window = mac_window.load(HERE)
+
         if "--smoke-test" in sys.argv:
             from urllib.request import urlopen
             assert b"/_desktop/bridge.js" in urlopen(url.split("#")[0]).read()
@@ -185,17 +226,15 @@ def main():
             assert (ss8812t.HERE / ss8812t.PROGRAMMER).is_file()
             assert b"Bulk flash" in urlopen(f"http://{server.host}/_desktop/batch.html").read()
             return
-        webbrowser.open(url)
-        while not server.stopping.wait(1):
-            state = server.desktop
-            with state.lock:
-                now = time.monotonic()
-                for key, session in list(state.sessions.items()):
-                    if now - session["seen"] > 8:
-                        state.close(key)
-                if not state.updating and not state.station.active and now - state.active > 180:
-                    break
+        if native:
+            # AppKit owns the main thread. A minimized window should not expire.
+            threading.Thread(target=monitor, args=(server.desktop, False), daemon=True).start()
+            mac_window.show(window, url, server.desktop)
+        else:
+            webbrowser.open(url)
+            monitor(server.desktop, True)
     finally:
+        server.stopping.set()
         server.shutdown()
         for key in list(server.desktop.sessions):
             server.desktop.close(key)

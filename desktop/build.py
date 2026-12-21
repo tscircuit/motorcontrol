@@ -20,6 +20,12 @@ args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
         "--workpath", str(OUT / "work"), "--specpath", str(OUT / "spec"),
         "--windowed", "--onefile" if os.name == "nt" else "--onedir"]
 if sys.platform == "darwin":
+    import platform
+    OUT.mkdir(parents=True, exist_ok=True)
+    window = OUT / "libMotorcontrol.dylib"
+    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-target", f"{platform.machine()}-apple-macos12.0",
+                    "-O", "-emit-library", str(HERE / "MacWindow.swift"), str(HERE / "Sidebar.swift"), "-o", str(window)], check=True)
+    args += ["--add-binary", f"{window}{os.pathsep}."]
     args += ["--osx-bundle-identifier", "com.tscircuit.motorcontrol", "--icon", str(HERE / "icon.icns")]
 elif os.name == "nt":
     args += ["--icon", str(HERE / "icon.ico")]

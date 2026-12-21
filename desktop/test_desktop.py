@@ -12,6 +12,7 @@ from urllib import error, request
 
 import firmware
 import motorcontrol
+import mac_window
 
 
 class Board:
@@ -129,6 +130,42 @@ class UpdateTests(unittest.TestCase):
             self.assertNotIn("bootloader", board.commands)
 
 
+class WindowTests(unittest.TestCase):
+    def test_quit_blocked_while_updating_or_running_a_batch(self):
+        desktop = motorcontrol.Desktop()
+        def run(url, status):
+            self.assertEqual(url, b"http://127.0.0.1:8888/")
+            self.assertEqual(status(0), 0)
+            self.assertEqual(status(2), 0)
+            desktop.updating = True
+            self.assertEqual(status(2), 1)
+            self.assertEqual(status(1), 0)
+            desktop.updating = False
+            for job in ("flash", "spin"):
+                desktop.station.active = job
+                self.assertEqual(status(2), 1)
+                self.assertEqual(status(1), 0)
+                self.assertEqual(status(0), 0)
+                status(3)
+                self.assertEqual(desktop.station.cancel.is_set(), job == "spin")
+            desktop.station.active = None
+            self.assertEqual(status(1), 1)
+            self.assertEqual(status(0), 1)
+            return 0
+        mac_window.show(run, "http://127.0.0.1:8888/", desktop)
+        for op in ("open", "flash", "batch-run"):
+            with self.assertRaisesRegex(ValueError, "closing"):
+                desktop.handle(op, {})
+
+    def test_browser_idle_expiry_does_not_apply_to_the_window(self):
+        for expire in (True, False):
+            desktop = motorcontrol.Desktop()
+            desktop.active -= 181
+            with patch.object(desktop.stopping, "wait", side_effect=(False, True)):
+                motorcontrol.monitor(desktop, expire)
+            self.assertEqual(desktop.stopping.is_set(), expire)
+
+
 class LocalTransportTests(unittest.TestCase):
     def setUp(self):
         self.server = motorcontrol.make_server()
@@ -140,6 +177,30 @@ class LocalTransportTests(unittest.TestCase):
         self.server.shutdown()
         self.worker.join()
         self.server.server_close()
+
+    def test_launch_never_waits_for_reverse_dns(self):
+        with patch("socket.gethostbyaddr", side_effect=AssertionError("unexpected DNS lookup")):
+            with motorcontrol.make_server() as server:
+                self.assertEqual(server.server_name, "127.0.0.1")
+                self.assertEqual(server.host, f"127.0.0.1:{server.server_port}")
+
+    def test_mac_layout_only_in_embedded_window(self):
+        for native in (False, True):
+            self.server.native_window = native
+            for path in ("/", "/firmware.html", "/_desktop/batch.html", "/motor-bench.html"):
+                with request.urlopen(self.url + path) as response:
+                    page = response.read()
+                self.assertEqual(b"/_desktop/mac.css" in page, native)
+                self.assertEqual(page.count(b"/_desktop/bridge.js"), 1)
+
+    def test_quit_blocks_during_operations(self):
+        self.server.desktop.updating = True
+        with self.assertRaises(error.HTTPError):
+            self.call("quit", {})
+        self.assertFalse(self.server.stopping.is_set())
+        self.server.desktop.updating = False
+        self.assertTrue(self.call("quit", {}))
+        self.assertTrue(self.server.stopping.is_set())
 
     def call(self, op, data, **headers):
         headers = {"Origin": self.url, "X-Motorcontrol": self.server.token, **headers}

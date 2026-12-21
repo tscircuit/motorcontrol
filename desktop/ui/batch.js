@@ -1,6 +1,21 @@
 // Only the native bridge supplies this authenticated, same-origin API.
 const $ = id => document.getElementById(id);
 const call = (name, data, keepalive) => window.motorcontrolDesktop.batch(name, data, keepalive);
+// Keep all eight rows within reach, with the wiring procedure one click away.
+const native = document.querySelector('link[href="/_desktop/mac.css"]');
+let collapseSteps;
+if (native) {
+  const guide = document.querySelector(".guide");
+  const steps = document.createElement("details");
+  const label = document.createElement("summary");
+  label.textContent = "Flashing procedure";
+  steps.open = true;
+  steps.className = "procedure";
+  guide.replaceWith(steps);
+  steps.append(label, guide);
+  collapseSteps = () => { steps.open = false; };
+}
+
 const selected = new Set();
 const nodes = new Map();
 let state = { boards: [], limit: 8 }, pending, lease, sending = false, disconnected = true;
@@ -68,6 +83,10 @@ function updateBoard(row, blocked) {
 
 function render() {
   const rows = state.boards;
+  if (rows.length && collapseSteps) {
+    collapseSteps();
+    collapseSteps = null;
+  }
   const count = test => rows.filter(test).length;
   const blocked = !!state.active || sending || disconnected;
   for (const [id,n] of nodes) if (!rows.some(r => r.uid === id)) { n.remove(); nodes.delete(id); selected.delete(id); }
@@ -95,7 +114,7 @@ function render() {
   $("deselect").disabled = blocked || !picks.length;
   $("clear").disabled = blocked || !rows.length;
   $("csv").disabled = !rows.length || !!state.active;
-  $("hint").textContent = state.active ? "Keep this tab visible and leave DATA connected." :
+  $("hint").textContent = state.active ? "Keep this window visible and leave DATA connected." :
     !picks.length ? "Select up to " + state.limit + " boards per operation." :
     picks.every(r=>can(r,"flash")) ? "Check the driver model and unplug PWR before flashing." :
     picks.every(r=>can(r,"spin")) ? "One turn at 60 RPM, 9 V only." :

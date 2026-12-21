@@ -1,8 +1,14 @@
 # Motorcontrol Desktop
 
-The companion opens a private loopback address in your default browser and serves the dashboard files bundled from `dist/`. Bench, single stepper, two- and three-axis gantry, BLDC, songs, assets and firmware use the same pages as the website. The native process uses pySerial to open USB serial devices. Keep the companion tab visible while moving. Disconnect before changing dashboards. **Quit desktop** shuts down the companion and releases its serial handles.
+The packaged Mac app opens a standalone window using AppKit and WebKit. Windows and source builds open your default browser. Both serve the bundled dashboard on a private loopback address. Bench, single stepper, two- and three-axis gantry, BLDC, songs, assets and firmware use the same pages as the website. The native process uses pySerial to open USB serial devices. Keep the dashboard visible while moving. Disconnect before changing dashboards. **Quit desktop** shuts down the companion and releases its serial handles.
 
 [Signed downloads for Apple silicon and Windows x64](https://motorcontrol.tscircuit.com/desktop.html). Open the DMG and copy the app to Applications, or run the Windows executable. On Linux, run the source with Python 3.10+ and pySerial, USB serial permissions and a desktop automounter.
+
+## Mac window
+
+In the signed Mac app, use **⌘1** for Motors, **⌘2** for Bulk flash and **⌘3** for Firmware. The View menu lists all nine views. **⌃⌘S** toggles the sidebar. Motors and Firmware share their USB connections. Disconnect before switching to a different controller view. The window remembers its size and the last dashboard. The batch history stays in memory, so export it before quitting.
+
+The Mac app uses the system Save dialog for CSV and part downloads. External guides open in your browser. Switching away from Motorcontrol cancels a running batch spin test. Wait for programming to finish before quitting or changing views.
 
 ## Bulk flash and spin test
 
@@ -11,7 +17,7 @@ Open **Bulk flash** in Motorcontrol Desktop. The scan runs on this computer, onl
 1. Leave every **PWR** port empty. Hold **BOOT** while connecting each **DATA** cable, then release BOOT. For a running SS8812T, select it and use **Enter BOOT** instead. **Blink LED** helps identify a controller running the application.
 2. Check each board model, then choose **Select BOOT** or check individual rows. Click **Flash selected** and confirm the DATA-only setup. The bootloader identifies its microcontroller but cannot identify the driver IC or check the PWR socket. Programming erases the previous application and resets position.
 3. Up to eight selected devices program in parallel. Each worker checks the expected UID on its own open USB handle before erase, writes the embedded v0.4.1 image, verifies it and requests reset. A dropped board, wrong UID or other error leaves that board unverified. On **Waiting for restart**, wait a few seconds, then reconnect the same DATA cable without holding BOOT if necessary. Keep PWR disconnected. **Verified** requires a matching application UID and firmware, a healthy phase timer, disabled outputs and no active voltage request. A running controller alone earns no flash credit.
-4. To test motion, secure the motors and clear their shafts. Connect a fixed 9 V USB-PD source to each selected PWR port. Choose **Select testable** or select individual rows, then **Spin test** and confirm. Each selected motor is commanded one forward revolution at up to 60 RPM. The station never requests elevated voltage. It sends a stop after the move. **Stop all tests**, Space and Esc cancel motion. Leaving the tab stops the test. Disconnect PWR if stop cannot be confirmed.
+4. To test motion, secure the motors and clear their shafts. Connect a fixed 9 V USB-PD source to each selected PWR port. Choose **Select testable** or select individual rows, then **Spin test** and confirm. Each selected motor is commanded one forward revolution at up to 60 RPM. The station never requests elevated voltage. It sends a stop after the move. **Stop all tests**, Space and Esc cancel motion. Hiding the dashboard stops the test. Disconnect PWR if stop cannot be confirmed.
 5. Check actual shaft motion and mark **Turned** or **Didn’t turn**. The controller only reports electrical steps. Unplug PWR before preparing more boards. Unplugged boards keep their rows. **Export CSV** before **New batch** or quitting the app. The session counts unique IDs and stays in memory until cleared or the companion closes.
 
 The helper uses libusb. Windows requires WinUSB access to the **WCH bootloader** interface. Do not change the running board’s USB serial driver. Linux requires access to both USB interfaces. If a hub or OS exposes only one DATA port after a simultaneous reset, reconnect boards individually without BOOT to finish verification. Several boards can share the USB serial string CH17. Identity comes from the silicon UID.
@@ -44,7 +50,7 @@ The exact source commits, hashes and expected build IDs are in [images/manifest.
 
 ## Development
 
-Install stable Rust and Cargo for the USB helper. Run these commands from the repository root in a Python virtual environment.
+Install stable Rust and Cargo for the USB helper. The macOS window requires macOS 12 or later and builds with Swift from Xcode Command Line Tools. Use `--browser` to launch the packaged app with the system browser instead. Run these commands from the repository root in a Python virtual environment.
 
 ```sh
 python -m pip install -r desktop/requirements.txt
