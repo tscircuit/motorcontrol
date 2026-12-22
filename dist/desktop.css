@@ -15,6 +15,6 @@
 .walkthrough li { margin: .8rem 0; padding-left: .25rem }
 .walkthrough li::marker { font-weight: 600; color: var(--blue) }
 .walkthrough figure { margin: 0; text-align: center }
-.walkthrough img { width:100%; height:auto; display:block; border-radius: .7rem; border:1px solid var(--line); box-shadow:0 6px 24px #16243910 }
+.walkthrough img { width:100%; height:auto; aspect-ratio:2.1; object-fit:cover; object-position:top; display:block; border-radius: .7rem; border:1px solid var(--line); box-shadow:0 6px 24px #16243910 }
 .walkthrough figcaption { font-size: .79rem; margin-top: .8rem; color:var(--muted) }
 @media (max-width: 50rem) { .walkthrough { grid-template-columns: 1fr } }
