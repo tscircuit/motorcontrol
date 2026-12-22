@@ -1,4 +1,4 @@
-import { SiteHeader } from "./site-header";
+import { SiteHeader, howToVideo } from "./site-header";
 
 // The signing workflow publishes under a separate tag without moving the
 // tscircuit-desktop "latest" release. Update only after both builds are signed.
@@ -34,7 +34,7 @@ export function DesktopPage() {
         <SiteHeader page="desktop.html" />
         <main className="page downloads">
           <h1>Motorcontrol Desktop</h1>
-          <p className="lede">Flash firmware v0.5.0 on up to eight SS8812T NEMA17 controllers at once. Check each board over USB, test one turn and save the results as a CSV.</p>
+          <p className="lede">Connect your motor over USB, adjust its speed and move it with the arrow keys. Check firmware and install updates in the same app.</p>
           <div className="installers">
             <Installer platform="macOS" file="Motorcontrol-macOS-arm64.dmg" arch="Apple silicon · macOS 12+ · DMG" />
             <Installer platform="Windows" file="Motorcontrol-Windows-x64.exe" arch="64-bit · EXE" />
@@ -42,25 +42,24 @@ export function DesktopPage() {
           <p className="releaseLinks">
             <a href={`${releases}/tag/${tag}`}>Signed release</a>
             <a href={`${download}/SHA256SUMS.txt`}>Checksums</a>
-            <a href="https://github.com/tscircuit/motorcontrol/tree/main/desktop#bulk-flash-and-spin-test">Setup guide</a>
+            <a href={howToVideo} target="_blank" rel="noopener noreferrer">Setup video</a>
           </p>
           <div className="walkthrough">
             <div>
-              <h2>Start a batch</h2>
-              <p>On Mac, open Motorcontrol Desktop and choose <strong>Bulk flash</strong> in the sidebar or press <strong>⌘2</strong>. On Windows, choose <strong>Bulk flash</strong> in the browser tab that opens.</p>
+              <h2>Try the controls</h2>
+              <p>Open Motorcontrol Desktop and choose <strong>Simulated Motor</strong> to try the controls without hardware.</p>
               <ol>
-                <li>Leave <strong>PWR</strong> unplugged. Hold BOOT while connecting DATA, then release it.</li>
-                <li>Confirm the board model. Use <strong>Select BOOT</strong>, then <strong>Flash selected</strong>. Wait for each board to show Verified.</li>
-                <li>Secure the motors and clear the shafts before connecting 9 V USB-PD power for a separate spin test.</li>
+                <li>Choose <strong>Jog</strong> and hold an arrow to turn the motor. Release it to stop.</li>
+                <li>Adjust <strong>Speed</strong> to change the RPM, or choose <strong>Step</strong> to move a fixed distance.</li>
+                <li>When you’re ready, connect your motor’s <strong>DATA</strong> port to your computer and choose <strong>Auto Detect</strong>.</li>
               </ol>
-              <p className="footnote"><strong>Unsafe mode</strong> is optional. In Motors, open <strong>⋯ → Motor voltage</strong> to enable or disable it. Approval stays on that board across resets for everyone who uses it. Higher voltages still require a manual selection.</p>
-              <p className="footnote">On Windows, the WCH bootloader needs a WinUSB driver.</p>
+              <p className="footnote">On Mac, the controls open in their own window. On Windows, they open in your browser.</p>
             </div>
             <figure>
-              <a href="assets/bulk-flash-mac.png" target="_blank" rel="noopener">
-                <img src="assets/bulk-flash-mac.png" width="2240" height="1560" alt="Motorcontrol on Mac showing eight simulated controllers in the Bulk flash sidebar view" />
+              <a href="assets/motors-mac.png" target="_blank" rel="noopener">
+                <img src="assets/motors-mac.png" width="2240" height="1560" alt="Motorcontrol on Mac showing the speed and direction controls for a simulated NEMA17 motor" />
               </a>
-              <figcaption>Mac app with eight simulated boards · <a href="assets/bulk-flash-example.png" target="_blank" rel="noopener">Browser view</a></figcaption>
+              <figcaption>Simulated NEMA17 motor in the Mac app</figcaption>
             </figure>
           </div>
         </main>

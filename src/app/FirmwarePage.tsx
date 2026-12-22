@@ -133,7 +133,7 @@ export function FirmwarePage({ store }: { store: MotorStore }) {
       <section className="fwMore">
         <h2>Motorcontrol Desktop</h2>
         <p>
-          Update RP2040 NEMA17 motors or flash and test up to eight CH32 SS8812T controllers at a time.{" "}
+          Update compatible NEMA17 controllers over USB.{" "}
           {store.desktop ? <a href="/_desktop/batch.html">Open Bulk flash</a>
             : <a href={desktopUrl}>Download for macOS or Windows</a>}
         </p>
