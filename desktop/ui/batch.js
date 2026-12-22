@@ -20,6 +20,8 @@ const selected = new Set();
 const nodes = new Map();
 let state = { boards: [], limit: 8 }, pending, lease, sending = false, disconnected = true;
 let polling = false, lastPoll = 0, generation = 0;
+let startingSpin = false;
+const spinning = () => startingSpin || lease || state.active === "spin";
 const can = (row, action) => row.actions.includes(action);
 const chosen = () => state.boards.filter(r => selected.has(r.uid));
 const label = (uid) => uid.match(/.{4}/g).join(" ");
@@ -36,7 +38,7 @@ function result(row) {
   if (row.observed === "failed") return ["Didn’t turn", "Check the motor and wiring", "bad"];
   if (row.observed === "turned") return ["Spin confirmed", row.verifiedAt ? "Flash verified" : "Observed by operator", "good"];
   if (row.spin === "complete") return ["200 steps sent", "Did the shaft turn?", "wait"];
-  if (row.mode === "boot") return ["Ready to flash", "Confirm PWR is unplugged", ""];
+  if (row.mode === "boot") return ["Ready to flash", "Keep PWR unplugged", ""];
   if (row.verifiedAt) return ["Verified v" + row.firmware, row.mode === "offline" ? "Saved in this batch" : "Write and startup passed", "good"];
   if (row.mode === "offline") return ["Disconnected", "", ""];
   if (!row.healthy) return ["Update available", "Unplug PWR and enter BOOT", "wait"];
@@ -109,7 +111,10 @@ function render() {
   for (const action of ["boot","flash","spin"]) {
     $(action).disabled = blocked || !picks.length || !picks.every(r => can(r,action));
   }
-  $("stop").disabled = state.active !== "spin" && !lease;
+  $("stop").disabled = !spinning();
+  const note = !$("flash").disabled ? "SS8812T only · Unplug PWR · Rewrites firmware" :
+    !$("spin").disabled ? "Clear shafts · 1 turn at up to 60 RPM · Esc stops" : "";
+  if ($("actionNote").textContent !== note) $("actionNote").textContent = note;
   $("selectFlash").disabled = blocked || !rows.some(r=>can(r,"flash"));
   $("selectSpin").disabled = blocked || !rows.some(r=>can(r,"spin"));
   $("deselect").disabled = blocked || !picks.length;
@@ -117,8 +122,8 @@ function render() {
   $("csv").disabled = !rows.length || !!state.active;
   $("hint").textContent = state.active ? "Keep this window visible and leave DATA connected." :
     !picks.length ? "Select up to " + state.limit + " boards per operation." :
-    picks.every(r=>can(r,"flash")) ? "Check the driver model and unplug PWR before flashing." :
-    picks.every(r=>can(r,"spin")) ? "One turn at 60 RPM, 9 V only." :
+    picks.every(r=>can(r,"flash")) ? "BOOT cannot detect the driver or PWR cable. Flashing resets position." :
+    picks.every(r=>can(r,"spin")) ? "Secure the motors and use a 9 V PD supply. Selected motors start together." :
     picks.every(r=>can(r,"boot")) ? "Enter BOOT to prepare for flashing. Connect PWR only for a spin test." :
     "Choose boards in the same state. Spin testing needs a 9 V PD supply.";
   $("issues").hidden = !state.issues?.length;
@@ -150,12 +155,8 @@ async function poll() {
 }
 
 const prompts = {
-  flash: ["Flash selected boards?", "This overwrites each controller and resets its position. BOOT cannot detect the driver IC or the PWR cable.",
-          "I checked each SS8812T board and unplugged every PWR cable.", "Flash"],
   boot: ["Enter the bootloader?", "The selected controllers will restart in BOOT. This step does not write firmware.",
          "Each selected motor is stopped and PWR is unplugged.", "Enter BOOT"],
-  spin: ["Test one revolution?", "Each selected motor will move forward together at up to 60 RPM. The test requests 9 V and releases the outputs afterward. Press Esc to stop.",
-         "All selected motors are secured and their shafts are clear.", "Start spin test"],
   clear: ["Start a new batch?", "This clears the local results, including disconnected boards. Connected boards will reappear.",
           "I have saved any results I need.", "New batch"]
 };
@@ -172,29 +173,41 @@ function confirmAction(action) {
   $("go").textContent = go + (uids.length ? " (" + uids.length + ")" : "");
   $("confirm").showModal();
 }
-async function run(action, uids) {
+async function run(action, uids, confirmed = false) {
   if (sending || disconnected || document.hidden) return;
   sending = true;
+  startingSpin = action === "spin";
   generation++;
   error("");
   render();
   try {
     if (action === "clear") await call("clear");
     else {
-      const response = await call("run", {action, uids, confirmed:action !== "identify"});
+      const response = await call("run", {action, uids, confirmed});
       if (action === "spin") {
         lease = response.lease;
         lastPoll = performance.now();
-        if (document.hidden) stop();
+        // A stop can arrive before the station returns its lease.
+        if (!startingSpin || document.hidden) stop();
       }
     }
     if (action !== "identify") selected.clear();
   } catch(e) { error(e.message); }
-  finally { sending = false; render(); await poll(); }
+  finally { startingSpin = false; sending = false; render(); await poll(); }
 }
 function stop() {
+  startingSpin = false;
   lease = null;
   void call("stop", {}, true).catch(() => error("Stop unconfirmed. Disconnect PWR."));
+}
+// The button click authorizes exactly the boards selected at that instant.
+for (const action of ["flash", "spin"]) {
+  $(action).onclick = () => {
+    if ($(action).disabled || pending || state.active) return;
+    const picks = chosen();
+    if (!picks.length || !picks.every(row => can(row, action))) return;
+    void run(action, picks.map(row => row.uid), true);
+  };
 }
 for (const action of Object.keys(prompts)) $(action).onclick = () => confirmAction(action);
 $("cancel").onclick = () => $("confirm").close();
@@ -204,7 +217,7 @@ $("go").onclick = () => {
   if (!pending || !$("consent").checked || $("go").disabled) return;
   const {action,uids} = pending;
   $("confirm").close();
-  void run(action, uids);
+  void run(action, uids, true);
 };
 for (const [id,action] of [["selectFlash","flash"],["selectSpin","spin"],["deselect",""]]) {
   $(id).onclick = () => {
@@ -215,15 +228,15 @@ for (const [id,action] of [["selectFlash","flash"],["selectSpin","spin"],["desel
 }
 $("stop").onclick = stop;
 addEventListener("keydown", e => {
-  if ((e.key === "Escape" || e.key === " ") && (lease || state.active === "spin")) {
+  if ((e.key === "Escape" || e.key === " ") && spinning()) {
     e.preventDefault(); stop();
   }
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void poll();
-  else if (lease || state.active === "spin") stop();
+  else if (spinning()) stop();
 });
-addEventListener("pagehide", () => { if (lease || state.active === "spin") stop(); });
+addEventListener("pagehide", () => { if (spinning()) stop(); });
 $("csv").onclick = () => {
   const keys = ["uid","mode","version","unsafeMode","firmware","flash","verifiedAt","spin","observed","volts","temp","error","lastError","flashError"];
   const quote = v => '"' + String(v ?? "").replace(/^[=+@\-\t\r]/, "'$&").replaceAll('"','""') + '"';

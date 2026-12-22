@@ -39,8 +39,8 @@
       <div class="live"><span class="dot"></span><span id="status" role="status">Scanning USB…</span></div>
       <div class="actions">
         <button id="boot" disabled>Enter BOOT</button>
-        <button id="spin" disabled><svg viewBox="0 0 16 16"><path d="M4 2.5v11L13 8z"/></svg>Spin test</button>
-        <button id="flash" class="primary" disabled><svg viewBox="0 0 16 16"><path d="M9.5 1 2.7 9h4.5L6 15l7.3-8.6H9z"/></svg>Flash selected</button>
+        <button id="spin" aria-describedby="actionNote" disabled><svg viewBox="0 0 16 16"><path d="M4 2.5v11L13 8z"/></svg>Spin test</button>
+        <button id="flash" aria-describedby="actionNote" class="primary" disabled><svg viewBox="0 0 16 16"><path d="M9.5 1 2.7 9h4.5L6 15l7.3-8.6H9z"/></svg>Flash selected</button>
       </div>
     </div>
     <div id="error" class="issue" role="alert" hidden></div>
@@ -50,6 +50,7 @@
       <button class="link" id="selectFlash" disabled>Select BOOT</button>
       <button class="link" id="selectSpin" disabled>Select testable</button>
       <button class="link" id="deselect" disabled>Clear</button>
+      <span id="actionNote" role="status"></span>
     </div>
     <div id="table">
       <div class="row columns" aria-hidden="true"><span></span><span>Board / USB</span><span>Connection</span><span>Firmware</span><span>PWR / Temp</span><span>Batch result</span></div>
