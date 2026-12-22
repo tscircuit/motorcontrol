@@ -2,7 +2,7 @@ import { SiteHeader } from "./site-header";
 
 // The signing workflow publishes under a separate tag without moving the
 // tscircuit-desktop "latest" release. Update only after both builds are signed.
-const tag = "motorcontrol-5858685c7d80";
+const tag = "motorcontrol-12c9a993538d";
 const releases = "https://github.com/tscircuit/tscircuit-desktop/releases";
 const download = `${releases}/download/${tag}`;
 
@@ -34,7 +34,7 @@ export function DesktopPage() {
         <SiteHeader page="desktop.html" />
         <main className="page downloads">
           <h1>Motorcontrol Desktop</h1>
-          <p className="lede">Flash up to eight SS8812T NEMA17 controllers at once. Check each board over USB, test one turn and save the results as a CSV.</p>
+          <p className="lede">Flash firmware v0.5.0 on up to eight SS8812T NEMA17 controllers at once. Check each board over USB, test one turn and save the results as a CSV.</p>
           <div className="installers">
             <Installer platform="macOS" file="Motorcontrol-macOS-arm64.dmg" arch="Apple silicon · macOS 12+ · DMG" />
             <Installer platform="Windows" file="Motorcontrol-Windows-x64.exe" arch="64-bit · EXE" />
@@ -53,6 +53,7 @@ export function DesktopPage() {
                 <li>Confirm the board model. Use <strong>Select BOOT</strong>, then <strong>Flash selected</strong>. Wait for each board to show Verified.</li>
                 <li>Secure the motors and clear the shafts before connecting 9 V USB-PD power for a separate spin test.</li>
               </ol>
+              <p className="footnote"><strong>Unsafe mode</strong> is optional. In Motors, open <strong>⋯ → Motor voltage</strong> to enable or disable it. Approval stays on that board across resets for everyone who uses it. Higher voltages still require a manual selection.</p>
               <p className="footnote">On Windows, the WCH bootloader needs a WinUSB driver.</p>
             </div>
             <figure>
