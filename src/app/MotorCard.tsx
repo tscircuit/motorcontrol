@@ -157,23 +157,28 @@ function KeysDialog({ device, onSave, onClose }: { device: MotorDevice; onSave(k
   );
 }
 
-function VoltageDialog({ device, voltage, onClose }: { device: MotorDevice; voltage: number; onClose(): void }) {
+function VoltageDialog({ device, voltage, onClose }: { device: MotorDevice; voltage: number | null; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [accepted, setAccepted] = useState(false);
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
   const apply = () => {
     if (!accepted || !device.canChangePower || !device.guardedPower) return;
     dialog.current?.close();
-    void device.setVoltage(voltage, true);
+    if (voltage === null) void device.setUnsafeMode(true);
+    else void device.setVoltage(voltage, true);
   };
   return (
     <dialog ref={dialog} className="keysDialog voltageDialog" onClose={onClose}
       aria-labelledby={device.key + "-voltage-title"} aria-describedby={device.key + "-voltage-risk"}>
       <h2 id={device.key + "-voltage-title"}>Dangerous · Unsafe mode</h2>
       <p id={device.key + "-voltage-risk"}>
-        Operating {device.name} above 9 V is unsafe. Confirming will request <strong>{voltage} V</strong> immediately.
+        Operating {device.name} above 9 V is unsafe. {voltage === null
+          ? "Enabling this setting leaves the voltage unchanged."
+          : <>Confirming will request <strong>{voltage} V</strong> immediately.</>}
       </p>
-      <p>You can switch between 12, 15 and 20 V without another warning. Select 9 V to exit unsafe mode.</p>
+      <p>{device.persistentModeSupported
+        ? "This board will remember your choice across resets. Anyone using it can select 12, 15 or 20 V without another warning. Turn unsafe mode off in Motor voltage."
+        : "You can switch between 12, 15 and 20 V without another warning. Select 9 V to exit unsafe mode."}</p>
       <label>
         <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
         I understand and accept the risks of unsafe mode.
@@ -181,7 +186,8 @@ function VoltageDialog({ device, voltage, onClose }: { device: MotorDevice; volt
       <div className="keysActions">
         <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
         <button type="button" className="isPrimary" disabled={!accepted || !device.canChangePower} onClick={apply}>
-          Request {voltage} V
+          {voltage === null ? "Enable unsafe mode" : device.persistentModeSupported
+            ? `Enable and request ${voltage} V` : `Request ${voltage} V`}
         </button>
       </div>
     </dialog>
@@ -193,7 +199,7 @@ type MenuView = "main" | "keys" | "ramp" | "steps" | "voltage";
 function Settings({ device, store }: { device: MotorDevice; store: MotorStore }) {
   const [name, setName] = useState(device.name);
   const [view, setView] = useState<MenuView>("main");
-  const [warning, setWarning] = useState<{ device: MotorDevice; voltage: number } | null>(null);
+  const [warning, setWarning] = useState<{ id: string | null; port: MotorDevice["port"]; voltage: number | null; persistent: boolean } | null>(null);
   const [custom, setCustom] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => setName(device.name), [device.name]);
@@ -210,9 +216,13 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
   const offered = (device.caps.pd_voltages ?? []).filter((v) => v > 5);
   const voltage = device.selectedVoltage;
   const guarded = device.guardedPower;
+  const warn = (voltage: number | null) => {
+    if (menu.current) menu.current.open = false;
+    setWarning({ id: device.id, port: device.port, voltage, persistent: device.persistentModeSupported });
+  };
   const pickVoltage = (v: number) => {
     if (menu.current) menu.current.open = false;
-    if (guarded && v > 9 && !device.unsafeMode) setWarning({ device, voltage: v });
+    if (guarded && v > 9 && !device.unsafeMode) warn(v);
     else void device.setVoltage(v);
   };
   const back = () => setView("main");
@@ -326,7 +336,18 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
                   hint={guarded ? v > 9 ? "Dangerous" : "Default" : undefined}
                   onPick={() => pickVoltage(v)} />
               ))}
-              {guarded ? (
+              {device.persistentModeSupported ? (
+                <>
+                  <label className="menuCheck">
+                    <input type="checkbox" checked={device.unsafeMode} disabled={!device.canChangePower}
+                      onChange={(e) => e.target.checked ? warn(null) : void device.setUnsafeMode(false)} />
+                    Unsafe mode
+                  </label>
+                  <p className="menuHint">{!device.canChangePower ? "Stop the motor before changing power."
+                    : device.unsafeMode ? "Saved on this board. Stays on at 9 V and after reset. Uncheck to turn off."
+                    : "Save approval for higher voltages on this board. Selecting a voltage requests it now."}</p>
+                </>
+              ) : guarded ? (
                 <p className="menuHint">
                   {device.canChangePower ? "Select a voltage to request it now." : "Stop the motor and wait for PWR before changing voltage."}
                 </p>
@@ -335,7 +356,8 @@ function Settings({ device, store }: { device: MotorDevice; store: MotorStore })
           )}
         </div>
       </details>
-      {warning?.device === device && usable && guarded ? (
+      {warning && warning.id === device.id && warning.port === device.port && usable && guarded &&
+       warning.persistent === device.persistentModeSupported ? (
         <VoltageDialog device={device} voltage={warning.voltage} onClose={() => setWarning(null)} />
       ) : null}
       {custom ? <KeysDialog device={device} onSave={(scheme) => store.setKeys(device, scheme)} onClose={() => setCustom(false)} /> : null}
@@ -374,7 +396,7 @@ export function MotorCard({ device, store, onFirmware }: {
           <div>
             <h2>{device.name}{device.simulated ? <span className="simTag">Simulated</span> : null}</h2>
             <p className="motorMeta">
-              {high ? (
+              {high || device.unsafeMode ? (
                 <span className="unsafeIndicator">
                   <svg viewBox="0 0 16 16" role="img" aria-label="Unsafe mode" tabIndex={0}
                     aria-describedby={device.key + "-unsafe-tip"}>
@@ -382,7 +404,8 @@ export function MotorCard({ device, store, onFirmware }: {
                     <path stroke="white" strokeWidth="1.65" strokeLinecap="round" d="M8 5.7v3.5M8 11.9v.1" />
                   </svg>
                   <span role="tooltip" id={device.key + "-unsafe-tip"}>
-                    {device.unsafeMode ? "Unsafe mode. Select 9 V to exit." : "Unsafe mode. Check PWR before continuing."}
+                    {device.persistentModeSupported && device.unsafeMode ? "Unsafe mode saved on this board. Turn it off in Motor voltage."
+                      : device.unsafeMode ? "Unsafe mode. Select 9 V to exit." : "Check PWR before continuing."}
                   </span>
                 </span>
               ) : null}

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { boardInfo, motorVoltage } from "../../src/app/boards";
-import type { MotorDevice } from "../../src/app/device";
+import { MotorDevice } from "../../src/app/device";
 import { firmwareState, sha256Hex } from "../../src/app/firmware";
 import { keyCaps, keyDirection, keyName, keysLabel, nextKeys, presetKeys, type KeyScheme } from "../../src/app/keys";
 import type { PortLike, SerialLike } from "../../src/app/protocol";
@@ -226,7 +226,8 @@ test("CH32 NEMA17 uses the shared stepper card from either chooser and on reconn
     assert.deepEqual(commands.filter(c => c !== "status"), ["identify", "beep"]);
     assert.equal(firmwareState(device.last, null).outdated, true);
     assert.equal(firmwareState(device.last, null).image, null);
-    assert.equal(firmwareState({ ...device.last!, firmware_version: "0.4.1" }, null).outdated, false);
+    assert.equal(firmwareState({ ...device.last!, firmware_version: "0.4.1" }, null).outdated, true);
+    assert.equal(firmwareState({ ...device.last!, firmware_version: "0.5.0" }, null).outdated, false);
   }
 });
 
@@ -742,4 +743,77 @@ test("SS8812T confirms once per live unsafe session and never restores a high vo
   assert.equal(commands[0]?.voltage, 9);
   assert.ok(!commands.some(c => c.cmd === "OVERRIDE SAFETY CONTROLS"));
   await device.stop();
+});
+
+test("SS8812T reads persistent approval from each board and never restores power", async () => {
+  let now = 100000, ignoreWrite = false;
+  const commands: { cmd: string; enabled?: boolean; use_saved_mode?: boolean; voltage?: number; accept_risk?: boolean }[] = [];
+  const device = new MotorDevice({ now: () => now, changed() {}, notify() {} });
+  const state = {
+    type: "telemetry", protocol: 3, board_id: "ch32x035_ss8812t_nema17", device_id: "A",
+    firmware: "native-c-ch32", firmware_version: "0.5.0", temperature_c: 22,
+    motor_power_ready: false, pd_voltage_requested: 0, motor_enabled: false, motion_mode: "stopped",
+    unsafe_mode: false, capabilities: { pd_voltages: [9, 12, 15, 20], pd_override_above_v: 9,
+      persistent_unsafe_mode_supported: true },
+  };
+  const report = () => device.receive(JSON.stringify(state));
+  device.port = {
+    open: async () => {}, close: async () => {}, readable: null,
+    writable: new WritableStream({ write(bytes) {
+      const c = JSON.parse(new TextDecoder().decode(bytes));
+      commands.push(c);
+      if (c.cmd === "heartbeat") return;
+      if (c.cmd === "set_unsafe_mode" && !ignoreWrite) state.unsafe_mode = c.enabled;
+      if (c.cmd === "set_pd_voltage" || c.cmd === "OVERRIDE SAFETY CONTROLS") {
+        state.pd_voltage_requested = c.voltage;
+        state.motor_power_ready = true;
+      }
+      if (c.cmd === "status") report();
+      device.receive(JSON.stringify({ type: "ack", ok: true, id: c.id }));
+    } }),
+  };
+  report();
+  assert.equal(device.unsafeMode, false);
+  await device.setVoltage(15);
+  assert.equal(commands.length, 0);
+  ignoreWrite = true;
+  await device.setVoltage(15, true);
+  assert.match(device.error!, /did not confirm/);
+  assert.deepEqual(commands.map(c => c.cmd), ["heartbeat", "set_unsafe_mode", "status"]);
+  ignoreWrite = false;
+  commands.length = 0;
+  await device.setVoltage(12, true);
+  assert.equal(device.error, null);
+  assert.equal(commands[1]?.accept_risk, true);
+  assert.equal(commands[4]?.use_saved_mode, true);
+  assert.equal(device.unsafeMode, true);
+  await device.setVoltage(9);
+  assert.equal(device.unsafeMode, true);
+  commands.length = 0;
+  now += 5000;
+  assert.equal(device.unsafeMode, false);
+  Object.assign(state, { motor_power_ready: false, pd_voltage_requested: 0 });
+  report();
+  assert.equal(device.unsafeMode, true);
+  assert.equal(device.selectedVoltage, 9);
+  assert.equal(commands.length, 0);
+  await device.setVoltage(20);
+  assert.deepEqual(commands.map(c => c.cmd), ["heartbeat", "OVERRIDE SAFETY CONTROLS", "status"]);
+  assert.equal(commands[1]?.use_saved_mode, true);
+  assert.equal(commands[1]?.accept_risk, true);
+  await device.setVoltage(9);
+  state.device_id = "B";
+  state.unsafe_mode = false;
+  report();
+  commands.length = 0;
+  await device.setVoltage(20);
+  assert.equal(commands.length, 0);
+  assert.equal(await device.setUnsafeMode(true), true);
+  assert.equal(device.unsafeMode, true);
+  assert.equal(await device.setUnsafeMode(false), true);
+  assert.equal(device.unsafeMode, false);
+  assert.deepEqual(commands.map(c => c.cmd), ["heartbeat", "set_unsafe_mode", "status", "set_unsafe_mode", "status"]);
+  assert.equal(commands[3]?.enabled, false);
+  assert.equal(commands[3]?.accept_risk, undefined);
+  await device.close();
 });

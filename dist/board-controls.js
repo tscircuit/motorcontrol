@@ -91,7 +91,7 @@ async function finishLegacyRequest(a){
 function dangerousVoltage(d,voltage){
  return d?.board_id==='ch32x035_ss8812t_nema17'&&d?.capabilities?.pd_override_above_v===9&&voltage>9;
 }
-// Confirmation belongs to one live controller on one axis, never to a saved voltage.
+// Older firmware confirms for a live session. New boards report their own setting.
 const unsafeSessions=new Map();
 function trackVoltage(axis,d){
  const session=unsafeSessions.get(axis);
@@ -112,15 +112,21 @@ async function requestVoltage(axis,voltage,send,d,heartbeat){
   if(![12,15,20].includes(voltage)||!d.capabilities.pd_voltages?.includes(voltage))throw Error('Unsupported voltage.');
   if(d.motor_enabled||d.motor_holding||d.motion_mode!=='stopped')throw Error('Stop the motor before changing voltage.');
   const current=unsafeSessions.get(axis);
-  const active=current?.verified&&current.id===d.device_id&&current.voltage===d.pd_voltage_requested&&
+  const persistent=d.capabilities.persistent_unsafe_mode_supported===true&&typeof d.unsafe_mode==='boolean';
+  const active=persistent?d.unsafe_mode:current?.verified&&current.id===d.device_id&&current.voltage===d.pd_voltage_requested&&
     d.motor_power_ready&&Date.now()-current.seen<1500;
-  if(!active&&!root.confirm(`Dangerous · ${voltage} V unsafe mode on ${d.device_name||'NEMA17'} (${axis})\n\nOperating above 9 V is unsafe. You can switch between 12, 15 and 20 V without another warning. Select 9 V to exit unsafe mode.\n\nChoose OK to accept the risks and request ${voltage} V now.`))return false;
+  const scope=persistent?'This board will remember your choice across resets. Anyone can select higher voltages without another warning. Turn unsafe mode off in Motors → Motor voltage.':'You can switch between 12, 15 and 20 V without another warning. Select 9 V to exit unsafe mode.';
+  if(!active&&!root.confirm(`Dangerous · ${voltage} V unsafe mode on ${d.device_name||'NEMA17'} (${axis})\n\nOperating above 9 V is unsafe. ${scope}\n\nChoose OK to accept the risks and request ${voltage} V now.`))return false;
   // A disconnect while the command is in flight must invalidate its acknowledgement.
   const pending={id:d.device_id,voltage,acknowledged:false,verified:false,seen:Date.now()};
   unsafeSessions.set(axis,pending);
   try{
    heartbeat();
-   await send('OVERRIDE SAFETY CONTROLS',{voltage,accept_risk:true});
+   if(persistent&&!active){
+    await send('set_unsafe_mode',{enabled:true,accept_risk:true});
+    if(unsafeSessions.get(axis)!==pending)return false;
+   }
+   await send('OVERRIDE SAFETY CONTROLS',{voltage,accept_risk:true,...(persistent?{use_saved_mode:true}:{})});
   }catch(error){
    if(unsafeSessions.get(axis)===pending){
     if(active)unsafeSessions.set(axis,current);else unsafeSessions.delete(axis);

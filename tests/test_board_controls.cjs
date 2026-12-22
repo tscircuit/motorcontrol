@@ -172,6 +172,22 @@ async function test() {
   assert.equal(await late,false);
   report(15);await ask(12);
   assert.equal(prompts,9);
+  guarded.capabilities.persistent_unsafe_mode_supported=true;
+  guarded.unsafe_mode=false;
+  calls.length=0;
+  sandbox.window.confirm=text=>{prompts++;assert.match(text,/across resets/);return true;};
+  await ask(15);
+  assert.deepEqual(calls.map(c=>c.cmd),['heartbeat','set_unsafe_mode','OVERRIDE SAFETY CONTROLS','status']);
+  assert.equal(calls[1].fields.accept_risk,true);
+  assert.equal(calls[2].fields.use_saved_mode,true);
+  api.disconnect('Y');
+  guarded.unsafe_mode=true;
+  report(0,false);
+  calls.length=0;
+  await ask(12);
+  assert.equal(prompts,10);
+  assert.deepEqual(calls.map(c=>c.cmd),['heartbeat','OVERRIDE SAFETY CONTROLS','status']);
+  assert.equal(calls[1].fields.use_saved_mode,true);
   console.log('PASS dangerous-voltage confirmation, cancellation and legacy defaults');
   console.log('PASS automatic motor power, legacy cooldown, cancellation, current and fault controls');
 }

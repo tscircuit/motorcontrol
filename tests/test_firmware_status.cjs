@@ -22,3 +22,10 @@ assert.equal(link.textContent,'NEMA17 · Firmware 0.3.0');
 api.disconnect('X');api.receive('X',ch17);
 assert.match(link.textContent,/^⚠/);
 console.log('PASS CH32 unsafe mode tooltip and exit');
+
+api.receive('X',{...ch17,capabilities:{...ch17.capabilities,persistent_unsafe_mode_supported:true},
+  motor_power_ready:false,pd_voltage_requested:0,unsafe_mode:true});
+assert.match(link.icon.title,/saved on this board/);
+assert.match(link.textContent,/^⚠/);
+api.receive('X',{type:'telemetry',compact:true,unsafe_mode:false});
+assert.doesNotMatch(link.textContent,/^⚠/);

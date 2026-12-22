@@ -130,9 +130,15 @@ export class MotorDevice {
   get guardedPower(): boolean {
     return this.last?.board_id === "ch32x035_ss8812t_nema17" && this.caps.pd_override_above_v === 9;
   }
+  get persistentModeSupported(): boolean {
+    return this.guardedPower && this.caps.persistent_unsafe_mode_supported === true &&
+      typeof this.last?.unsafe_mode === "boolean";
+  }
   get unsafeMode(): boolean {
-    return this.guardedPower && this.live && !this.lost && !this.closing &&
-      this.last?.motor_power_ready === true && this.confirmedVoltage !== null &&
+    if (!this.guardedPower || !this.live || this.lost || this.closing) return false;
+    // A saved permission never supplies a voltage or confirms a live contract for motion.
+    if (this.persistentModeSupported) return this.last?.unsafe_mode === true;
+    return this.last?.motor_power_ready === true && this.confirmedVoltage !== null &&
       this.confirmedVoltage > 9 && this.last.pd_voltage_requested === this.confirmedVoltage;
   }
   get selectedVoltage(): number | null {
@@ -530,10 +536,46 @@ export class MotorDevice {
     this.host.changed();
   }
 
+  /** Called only by the explicit opt-in dialog or the off switch. */
+  async setUnsafeMode(enabled: boolean): Promise<boolean> {
+    if (!this.canChangePower || !this.persistentModeSupported || !this.id) return false;
+    const port = this.port, id = this.id, generation = this.motionGeneration;
+    const check = () => {
+      if (this.port !== port || this.id !== id || generation !== this.motionGeneration ||
+          !this.live || this.closing || this.lost || !this.persistentModeSupported)
+        throw Error("Connection changed. Check unsafe mode on the board.");
+    };
+    this.powering = true;
+    this.host.changed();
+    try {
+      if (enabled) await this.send("heartbeat", {}, false);
+      check();
+      await this.send("set_unsafe_mode", enabled ? { enabled, accept_risk: true } : { enabled });
+      check();
+      await this.send("status");
+      check();
+      if (this.last?.unsafe_mode !== enabled) throw Error("The board did not confirm the unsafe mode setting.");
+      if (!enabled) this.confirmedVoltage = null;
+      this.error = null;
+      this.host.notify("success", enabled ? "Unsafe mode saved on this board." : "Unsafe mode off.", this.key + ":mode");
+      return true;
+    } catch (error) {
+      this.fail((error as Error).message);
+      return false;
+    } finally {
+      this.powering = false;
+      this.host.changed();
+    }
+  }
+
   async setVoltage(voltage: number, acceptRisk = false): Promise<void> {
     if (this.guardedPower) {
       if (!this.canChangePower) return this.fail("Stop the motor before changing voltage.");
       if (!this.caps.pd_voltages?.includes(voltage)) return this.fail("Unsupported voltage.");
+      if (this.persistentModeSupported && voltage > 9 && acceptRisk && !this.unsafeMode) {
+        if (!await this.setUnsafeMode(true) || !this.canChangePower) return;
+        acceptRisk = false; // require the verified saved setting below
+      }
       try {
         await this.requestPower(voltage, acceptRisk);
         this.confirmedVoltage = voltage;
@@ -723,7 +765,9 @@ export class MotorDevice {
           if (generation !== this.motionGeneration || port !== this.port || deviceId !== this.id ||
               !this.live || this.closing || (!acceptRisk && !this.unsafeMode))
             throw Error("Voltage request cancelled.");
-          await this.send("OVERRIDE SAFETY CONTROLS", { voltage, accept_risk: true });
+          await this.send("OVERRIDE SAFETY CONTROLS", {
+            voltage, accept_risk: true, ...(this.persistentModeSupported ? { use_saved_mode: true } : {}),
+          });
         } else await this.send("set_pd_voltage", { voltage });
       } catch (error) {
         if (guarded) throw Error(`${voltage} V request failed. ${(error as Error).message}`);

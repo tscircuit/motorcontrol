@@ -211,19 +211,21 @@ static char identity[256], capabilities[1024];
 static unsigned identity_len, capabilities_len;
 static uint32_t max_report_ticks;
 
+static bool unsafe_mode;
+
 static void telemetry_init(void)
 {
     identity_len = mini_snprintf(identity, sizeof(identity),
         "{\"type\":\"telemetry\",\"protocol\":3,\"board_id\":\"ch32x035_ss8812t_nema17\","
         "\"board\":\"NEMA17\",\"device_name\":\"NEMA17\",\"device_id\":\"ch17-%08x%08x%08x\","
-        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"0.4.1\",",
+        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"0.5.0\",",
         (unsigned)ESIG->UID0, (unsigned)ESIG->UID1, (unsigned)ESIG->UID2);
     capabilities_len = mini_snprintf(capabilities, sizeof(capabilities),
         "\"capabilities\":{\"song_supported\":true,\"song_format\":\"u16le-hz-u16le-ms\",\"song_max_bytes\":192,"
         "\"buzzer_hz\":%u,\"resolutions\":{\"full\":1,\"half\":2,\"quarter\":4},"
         "\"full_steps_per_revolution\":%u,\"min_speed_sps\":1,\"max_speed_sps\":%u.%03u,\"max_speed_rpm\":%u,\"max_steps\":%u,"
         "\"start_below_c\":60,\"shutdown_c\":75,\"heartbeat_timeout_ms\":1500,"
-        "\"pd_voltages\":[9,12,15,20],\"pd_override_above_v\":9,\"pd_settle_ms\":2200,\"protected_rail_voltage_supported\":false,"
+        "\"pd_voltages\":[9,12,15,20],\"pd_override_above_v\":9,\"persistent_unsafe_mode_supported\":true,\"pd_settle_ms\":2200,\"protected_rail_voltage_supported\":false,"
         "\"current_measurement_supported\":false,\"bootloader_supported\":true,\"identify_led_supported\":true,"
         "\"acceleration_supported\":true,\"min_acceleration_sps2\":10,\"max_acceleration_sps2\":4000,"
         "\"tracking_supported\":true,\"jog_update_supported\":true,\"deceleration_supported\":true,\"hold_position_supported\":true}}\n",
@@ -273,6 +275,7 @@ static void telemetry(void)
     TEXT("led_color", led_color);
     LIT("\"protected_rail_voltage_v\":null,");
     VALUE("pwr_vbus_v", vm_mv < 0 ? "null" : decimal(number_buf, vm_mv / 10, 100));
+    VALUE("unsafe_mode", boolean(unsafe_mode));
     UINT_FIELD("pd_voltage_requested", board_pd_requested());
     VALUE("motor_power_ready", boolean(powered));
     UINT_FIELD("pd_state", board_pd_state());
@@ -416,6 +419,8 @@ static int number(const struct request *request, const char *key, int scale, int
 
 #include "tracking-command.h"
 
+#include "unsafe-mode.h"
+
 // A single voltage-specific command, never an arm bit for a later request.
 // Accept only literal JSON integers, one command, and one true acknowledgement.
 static const char *request_power(const struct request *r, bool override)
@@ -429,11 +434,14 @@ static const char *request_power(const struct request *r, bool override)
     if (override) {
         if (volts == 9 || !matches(find_field(r, "accept_risk"), "true", false))
             return "Explicit risk acceptance required for 12, 15 or 20 V";
+        const struct field *saved = find_field(r, "use_saved_mode");
+        if (saved && (!matches(saved, "true", false) || !unsafe_mode))
+            return "Unsafe mode is not enabled on this board";
         if (!heartbeat_current(funSysTick32())) return "Heartbeat required for unsafe mode";
         if (!temperature_ok || temperature >= 6000 || driver_fault || !bridge_healthy())
             return "Check temperature and driver fault before unsafe mode";
     }
-    unsigned expected = 2 + (find_field(r, "id") != NULL) + override;
+    unsigned expected = 2 + (find_field(r, "id") != NULL) + override + (override && find_field(r, "use_saved_mode"));
     if (r->count != expected || (find_field(r, "id") && number(r, "id", 1, -1) < 0))
         return "Unexpected or duplicate power command field";
     const char *error = board_pd_request(volts, vm_mv);
@@ -531,6 +539,8 @@ static void command(void)
             target = 0;
             hold_at_end = matches(find_field(&request, "hold_position"), "true", false);
         } else if (mode == FINITE) error = "Motor is running a finite move";
+    } else if (matches(cmd, "set_unsafe_mode", true)) {
+        error = set_unsafe_mode(&request);
     } else if (matches(cmd, "set_pd_voltage", true)) {
         error = request_power(&request, false);
     } else if (matches(cmd, "OVERRIDE SAFETY CONTROLS", true)) {
@@ -618,6 +628,7 @@ int main(void)
     funGpioInitAll();
     bridge_init();
     clock_init();
+    load_unsafe_mode();
     telemetry_init();
     board_io_init();
     USBFSSetup();

@@ -13,9 +13,9 @@ import firmware
 
 BOARD = "ch32x035_ss8812t_nema17"
 CHIP = "CH32X035G8R6"
-VERSION = "0.4.1"
-IMAGE = firmware.IMAGES / "ss8812t-0.4.1.bin"
-SHA256 = "097cf98200ab58825ca06879ee0a41b5854af2ad8ae8e3ff91cf4de521df402f"
+VERSION = "0.5.0"
+IMAGE = firmware.IMAGES / "ss8812t-0.5.0.bin"
+SHA256 = "733c8f7763b65eab864fa705f710e7242f476ee1595193253a4ab7e64f459001"
 HERE = Path(__file__).resolve().parent
 PROGRAMMER = "motorcontrol-isp.exe" if os.name == "nt" else "motorcontrol-isp"
 
@@ -130,6 +130,7 @@ def healthy(t, pins):
             abs(pins.get("phase_probe_cycles", 0) - 1440000) < 14400, "Check phase timer or supervision fault.")
     caps = t.get("capabilities", {})
     require(caps.get("full_steps_per_revolution") == 200 and caps.get("max_speed_rpm") == 800 and
+            caps.get("persistent_unsafe_mode_supported") is True and isinstance(t.get("unsafe_mode"), bool) and
             caps.get("pd_override_above_v") == 9 and caps.get("pd_voltages") == [9, 12, 15, 20],
             "Unexpected motor capabilities.")
 
@@ -159,7 +160,7 @@ def inspect_port(p):
         pins = link.request("driver_status")
     version = t.get("firmware_version", "")
     row = dict(mode="app", path=p.device, location=p.location, uid=link.uid,
-               version=version, temp=t.get("temperature_c"), volts=t.get("pwr_vbus_v"),
+               version=version, unsafeMode=t.get("unsafe_mode"), temp=t.get("temperature_c"), volts=t.get("pwr_vbus_v"),
                motion=t.get("motion_mode"), enabled=t.get("motor_enabled"), actions=[])
     try:
         idle(t, pins)
@@ -167,7 +168,7 @@ def inspect_port(p):
         current = version == VERSION
         if not current:
             require(re.fullmatch(r"\d+\.\d+\.\d+", version) and
-                    tuple(map(int, version.split("."))) < (0, 4, 1), "Unknown or newer firmware. Update Desktop.")
+                    tuple(map(int, version.split("."))) < tuple(map(int, VERSION.split("."))), "Unknown or newer firmware. Update Desktop.")
         else:
             healthy(t, pins)
             row["healthy"] = True
@@ -197,7 +198,7 @@ def operate(row, action, check_live, progress):
             link.request("bootloader")
         elif action == "spin":
             healthy(t, pins)
-            require(can_power(t), "Connect a 9 V USB-PD source or exit unsafe mode.")
+            require(can_power(t), "Select 9 V or connect a 9 V USB-PD source.")
             spin(link, t, check_live, progress)
         else:
             raise ValueError("Unknown station operation.")

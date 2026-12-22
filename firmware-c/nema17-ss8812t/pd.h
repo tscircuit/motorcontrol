@@ -76,6 +76,12 @@ static void pd_fail(const char *reason)
     pd.return_to_default = true;
 }
 
+void board_pd_cancel_high(void)
+{
+    if (pd.volts > 9 && pd.phase != PD_FAILED)
+        pd_fail("Unsafe mode disabled. Select 9 V to resume");
+}
+
 // Keep source capabilities and PDO position consistent across the write.
 // Do not wait on an in-progress GoodCRC with interrupts masked.
 static void send_voltage(unsigned volts)
@@ -110,7 +116,7 @@ void board_pd_tick(int mv, bool allow_high)
             pd_fail("PWR disconnected");
     }
     if (pd.volts > 9 && pd.phase != PD_FAILED && !allow_high)
-        pd_fail("Unsafe mode ended. Check heartbeat, temperature and driver status");
+        pd_fail("High voltage stopped. Check heartbeat, temperature and driver status");
     if (pd.phase == PD_VERIFIED && !board_pd_ready(mv))
         pd_fail("USB-PD contract or measured PWR voltage lost");
     if ((pd.phase == PD_SENT || (pd.phase == PD_QUEUED && pd.volts > 9)) &&

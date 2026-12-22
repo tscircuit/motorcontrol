@@ -29,6 +29,7 @@ static void off(void) {
 #include "sounds.h"
 #include "tracking.h"
 #include "power.h"
+#include "unsafe-mode.h"
 #include "speed.h"
 int main(void) {
     temperature_ok = true;
@@ -37,6 +38,7 @@ int main(void) {
     telemetry_init();
     assert(identity_len < sizeof(identity)-1 && capabilities_len < sizeof(capabilities)-1);
     power_tests();
+    mode_tests();
     sound_tests();
     off();
     #define BEEP "{\"cmd\":\"beep\",\"id\":7}"
