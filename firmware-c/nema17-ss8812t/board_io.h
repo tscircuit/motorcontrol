@@ -18,3 +18,7 @@ bool board_pd_ready(int vm_mv);
 const char *board_pd_error(void);
 unsigned board_pd_state(void);
 unsigned board_pd_source_profiles(void);
+void board_pd_cancel_high(void);
+#define MODE_WORDS 64u
+const volatile uint32_t *board_mode_page(void);
+bool board_write_mode(const uint32_t *record);

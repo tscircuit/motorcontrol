@@ -21,6 +21,7 @@ export interface Capabilities {
   buzzer_hz?: number;
   pd_voltages?: number[];
   pd_override_above_v?: number;
+  persistent_unsafe_mode_supported?: boolean;
   pd_settle_ms?: number;
   power_arm_required?: boolean;
   fault_stop_mode_supported?: boolean;
@@ -61,6 +62,7 @@ export interface Telemetry {
   profile_speed_sps?: number;
   step_resolution?: string;
   pd_voltage_requested?: number | null;
+  unsafe_mode?: boolean;
   pwr_vbus_v?: number | null;
   pd_request_sent?: boolean;
   motor_power_ready?: boolean;

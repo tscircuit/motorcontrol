@@ -69,7 +69,8 @@ function updateBoard(row, blocked) {
   set(".path", row.path || (row.slot ? "WCH USB " + row.slot : "—"));
   set(".pill", {app:"Connected", boot:"BOOT", offline:"Offline", conflict:"Conflict"}[row.mode]);
   set(".motion", row.mode === "boot" ? "Bootloader" : row.motion === "stopped" && !row.enabled ? "Outputs off" : row.motion || "");
-  set(".fw", row.version ? "v" + row.version : "—");
+  set(".fw", row.version ? (row.unsafeMode ? "⚠ " : "") + "v" + row.version : "—");
+  el(".fw").title = row.unsafeMode ? "Unsafe mode saved on this board" : "";
   el(".blink").hidden = !can(row,"identify");
   el(".blink").disabled = blocked;
   set(".volts", Number.isFinite(row.volts) ? row.volts.toFixed(2) + " V" : "—");
@@ -224,7 +225,7 @@ document.addEventListener("visibilitychange", () => {
 });
 addEventListener("pagehide", () => { if (lease || state.active === "spin") stop(); });
 $("csv").onclick = () => {
-  const keys = ["uid","mode","version","firmware","flash","verifiedAt","spin","observed","volts","temp","error","lastError","flashError"];
+  const keys = ["uid","mode","version","unsafeMode","firmware","flash","verifiedAt","spin","observed","volts","temp","error","lastError","flashError"];
   const quote = v => '"' + String(v ?? "").replace(/^[=+@\-\t\r]/, "'$&").replaceAll('"','""') + '"';
   const csv = [keys.join(","), ...state.boards.map(r=>keys.map(k=>quote(r[k])).join(","))].join("\r\n");
   const a = document.createElement("a");

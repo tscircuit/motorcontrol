@@ -8,7 +8,7 @@ use std::{env, thread::sleep, time::Duration};
 use wchisp::{Flashing, Transport};
 
 const CHIP: &str = "CH32X035G8R6";
-const IMAGE: &[u8] = include_bytes!("../../images/ss8812t-0.4.1.bin");
+const IMAGE: &[u8] = include_bytes!("../../images/ss8812t-0.5.0.bin");
 type UsbDevice = Device<GlobalContext>;
 
 struct Usb(DeviceHandle<GlobalContext>);
@@ -62,8 +62,8 @@ fn flash(dev: &UsbDevice, expected: &str) -> Result<()> {
     let sectors = image.len().div_ceil(1024);
     image.resize(sectors * 1024, 0);
     ensure!(
-        image.len() <= isp.chip.flash_size as usize,
-        "Image too large"
+        image.len() <= isp.chip.flash_size as usize && sectors <= 60,
+        "Image too large for the firmware area"
     );
     isp.erase_code(sectors as u32 + 1)?;
     sleep(Duration::from_secs(1));

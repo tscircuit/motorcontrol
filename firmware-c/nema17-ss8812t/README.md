@@ -1,6 +1,6 @@
 # NEMA17 CH32X035G8R6 and SS8812T
 
-Version 0.4.1 targets the CH32X035G8R6 and SS8812T on the [v0.6.3 NEMA17 PCB](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#pcb). It fixes a false “Motion supervision lost” stop during status reporting at any speed. It retains 800 RPM commands, tracking and all four USB-PD voltage modes. It uses the WCH bootloader. The RP2040 updater images are unchanged.
+Version 0.5.0 targets the CH32X035G8R6 and SS8812T on the [v0.6.3 NEMA17 PCB](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#pcb). It adds an opt-in unsafe mode setting stored on each controller. It retains the v0.4.1 motion supervision fix, 800 RPM commands, tracking and all four USB-PD voltage modes. It uses the WCH bootloader. The RP2040 updater images are unchanged.
 
 ## Speed
 
@@ -14,8 +14,12 @@ The firmware prepares the fixed portions of status messages at startup. Periodic
 
 1. Stop the motor and disconnect PWR. Keep DATA connected. Use the serial command `{"cmd":"bootloader","id":1}` to enter the WCH loader, then close the port. For recovery with all power disconnected, hold BOOT while connecting DATA and release it.
 2. With only the intended WCH target present, check the chip and UID with `wchisp info`. For the correct CH32X035G8R6, run `wchisp flash nema17.bin` and check for `Verify OK`. The step counter resets on reboot.
-3. Check `status` on the DATA port at 115200 baud. Look for board ID `ch32x035_ss8812t_nema17`, firmware `0.4.1`, disabled outputs, no active voltage request, and the expected temperature.
-4. On [Motorcontrol](https://motorcontrol.tscircuit.com/), open the motor’s menu and choose **Motor voltage**. A selection requests power immediately. The default for the first move is 9 V. Accept the risks once to enter unsafe mode. The warning icon appears to the left of the NEMA17 firmware details. You can then switch between 12, 15 and 20 V without another prompt. The charger must offer the exact fixed voltage. Select 9 V to exit unsafe mode. Losing power or the connection clears confirmation. See the [voltage protocol](../../docs/protocol.md#ch32-nema17-usb-pd). Stop disables the motor bridge. Disconnect PWR to remove power from the input.
+3. Check `status` on the DATA port at 115200 baud. Look for board ID `ch32x035_ss8812t_nema17`, firmware `0.5.0`, disabled outputs, no active voltage request, and the expected temperature.
+4. In Motorcontrol Desktop or [Motorcontrol](https://motorcontrol.tscircuit.com/), open the motor’s **⋯ → Motor voltage** menu. A voltage selection requests power immediately. The first move defaults to 9 V.
+5. To remember approval for higher voltages, check **Unsafe mode** and confirm the warning. You can also confirm when choosing 12, 15 or 20 V. The board remembers this for everyone using it, across resets, unplugging and switching computers. The warning icon stays visible even at 9 V. To revoke approval, stop the motor and uncheck **Unsafe mode**. Verify that the icon clears and check measured PWR.
+6. A reset leaves outputs off and makes no voltage request. Faults and loss of heartbeat can still stop motor power. Stop releases the bridge. Disconnect PWR to remove input power.
+
+Blank or invalid settings default to off. A full flash erase can remove the setting. Check the reported setting before handing a board to another user. See the [voltage protocol](../../docs/protocol.md#ch32-nema17-usb-pd).
 
 ## Build
 

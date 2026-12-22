@@ -22,8 +22,8 @@ class Controller:
                       board_id=driver.BOARD, firmware="native-c-ch32", firmware_version=driver.VERSION,
                       motor_enabled=False, motor_holding=False, motion_mode="stopped", sensor_error=False,
                       driver_fault_asserted=False, temperature_c=20, pd_state=0, pd_source_profiles=0,
-                      pd_voltage_requested=0, motor_power_ready=False, pwr_vbus_v=0, position_full_steps=10,
-                      capabilities=dict(max_speed_rpm=800, pd_override_above_v=9, pd_voltages=[9, 12, 15, 20],
+                      pd_voltage_requested=0, motor_power_ready=False, unsafe_mode=False, pwr_vbus_v=0, position_full_steps=10,
+                      capabilities=dict(persistent_unsafe_mode_supported=True, max_speed_rpm=800, pd_override_above_v=9, pd_voltages=[9, 12, 15, 20],
                                         full_steps_per_revolution=200, bootloader_supported=True))
         self.pins = dict(phase_clock_ok=True, phase_probe_cycles=1440000, supervision_trips=0,
                          gpio_b=90, peak_setpoint_ma=0, fault_n=True)
@@ -94,6 +94,19 @@ class StationTests(unittest.TestCase):
             time.sleep(.005)
         self.assertFalse(self.desktop.station.active)
         return self.refresh()
+
+    def test_update_from_041_and_report_saved_mode_without_enabling_it(self):
+        self.ports.append(self.board.device)
+        self.board.t.update(firmware_version="0.4.1")
+        row = self.refresh()[0]
+        self.assertIn("boot", row["actions"])
+        self.assertNotIn("spin", row["actions"])
+        self.board.t.update(firmware_version=driver.VERSION, unsafe_mode=True)
+        row = self.refresh()[0]
+        self.assertIs(row["unsafeMode"], True)
+        self.assertTrue(row["dataOnly"])
+        self.assertNotIn("spin", row["actions"])
+        self.assertFalse(any(c["cmd"] == "set_unsafe_mode" for c in self.board.commands))
 
     def test_target_checks_exclude_other_mcus_and_disallow_duplicates(self):
         self.roms.extend([dict(ROM, chip="CH32X035F8U6"), dict(ROM, uid=OTHER)])

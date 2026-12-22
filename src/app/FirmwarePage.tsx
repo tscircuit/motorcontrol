@@ -32,7 +32,7 @@ function Row({ device, store }: { device: MotorDevice; store: MotorStore }) {
           }}>Enter WCH bootloader</button>
         ) : null}
         <p className="fwStatus" role="status">{bootStatus || (device.last?.board_id === "ch32x035_ss8812t_nema17"
-          ? "Unplug PWR. Use Bulk flash in Motorcontrol Desktop for SS8812T v0.4.1."
+          ? "Unplug PWR. Use Bulk flash in Motorcontrol Desktop for SS8812T v0.5.0."
           : "Disconnect PWR before updating. Flash with wchisp.")}</p>
       </div>
     </li>
