@@ -40,6 +40,8 @@ button:focus-visible,input:focus-visible { outline: 3px solid #5290f4; outline-o
 .selection, .foot { font-size:.85rem; gap:1rem; padding:.66rem 1.3rem; border-top:1px solid #e7ebf0 }
 .foot .actions { gap:1.2rem }
 #selected { min-width:5.2rem }
+#actionNote { margin-left:auto; font-weight:600 }
+#actionNote:empty { display:none }
 .row { display:grid; grid-template-columns:1.35rem 1.5fr 1fr .92fr .85fr 1.45fr; padding:.98rem 1.3rem; align-items:center; gap:1rem; border-top:1px solid #e1e7ef; overflow-wrap:anywhere }
 .columns { background:#f7f9fc; padding-block:.66rem }
 .row code { color:#1b324f; font:600 .86rem ui-monospace,SFMono-Regular,Consolas,monospace }

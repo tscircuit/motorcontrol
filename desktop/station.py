@@ -106,7 +106,7 @@ class Station:
         board.require(action in ("boot", "flash", "spin", "identify") and isinstance(ids, list) and
                       0 < len(ids) <= MAX_PARALLEL and len(set(ids)) == len(ids), "Invalid batch selection.")
         if action != "identify":
-            board.require(data.get("confirmed") is True, "Confirm the fixture or DATA-only connection.")
+            board.require(data.get("confirmed") is True, "Choose an action for the selected boards.")
         board.require(time.monotonic() - self.refreshed < 4, "Scan again before starting.")
         selected = []
         for uid in ids:
