@@ -65,7 +65,7 @@
   </section>
   <section class="guide" aria-label="Procedure">
     <div><h2><b>1</b>Connect DATA</h2><p>Leave PWR empty. Hold BOOT while plugging in each board. For a running controller, select it and choose <strong>Enter BOOT</strong>.</p></div>
-    <div><h2><b>2</b>Flash &amp; verify</h2><p>Select up to eight matching boards. Wait for <strong>Verified</strong>. If prompted, reconnect DATA without pressing BOOT.</p></div>
+    <div><h2><b>2</b>Flash &amp; verify</h2><p>Select matching SS8812T boards in BOOT and click <strong>Flash selected</strong>. Keep DATA connected until <strong>Verified</strong>. If prompted, reconnect DATA without pressing BOOT.</p></div>
     <div><h2><b>3</b>Test the motor</h2><p>Secure the motor, clear the shaft and connect a 9 V PD supply to PWR. Watch the shaft during the one-turn test and record the result.</p></div>
   </section>
 </main>
@@ -76,7 +76,7 @@
     <div><strong class="pill"></strong><small class="motion"></small></div>
     <div><strong class="fw"></strong><button class="link blink">Blink LED</button></div>
     <div><span class="volts"></span><small class="temp"></small></div>
-    <div class="result"><strong></strong><small></small><div class="judge"><button data-result="turned">Turned</button><button data-result="failed">Didn’t turn</button></div></div>
+    <div class="result"><strong></strong><button class="link updateGuide" type="button" title="Show flashing instructions" hidden></button><small></small><div class="judge"><button data-result="turned">Turned</button><button data-result="failed">Didn’t turn</button></div></div>
   </div>
 </template>
 <dialog id="confirm">

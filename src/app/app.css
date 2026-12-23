@@ -230,20 +230,21 @@ a { color: var(--blue); text-underline-offset: .2em; }
 .benchJog .arrow { height: 3.5rem; padding: .25rem; font-size: 1rem; font-weight: 650; }
 .benchJog + .motorMeta { margin-top: .65rem; }
 .firmwareAlert {
-  display: inline-grid;
-  place-items: center;
-  width: 1.15rem;
-  height: 1.15rem;
-  margin-left: .4rem;
-  border-radius: 50%;
-  background: var(--amber);
-  color: #fff;
-  font-size: .78rem;
-  font-weight: 700;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .32rem .55rem;
+  border-radius: .45rem;
+  background: var(--blue-wash);
+  color: var(--blue);
+  font-size: .85rem;
+  font-weight: 600;
+  line-height: 1.25;
   text-decoration: none;
-  vertical-align: .08em;
 }
+.firmwareAlert svg { flex: none; }
+.motorHead .firmwareAlert { margin-top: .45rem; }
+a.firmwareAlert:hover { text-decoration: underline; }
 .pill {
   flex: none;
   margin-top: .15rem;
@@ -481,6 +482,19 @@ a { color: var(--blue); text-underline-offset: .2em; }
 .fwMore h2 { margin: 0 0 .35rem; font-size: 1rem; font-weight: 650; }
 .fwMore p, .fwManual { color: var(--muted); font-size: .92rem; line-height: 1.55; }
 .fwMore p { margin: 0; max-width: 40rem; }
+.fwAdvanced { margin-top: .45rem; color: var(--muted); font-size: .84rem; }
+.fwAdvanced summary { cursor: pointer; }
+.fwAdvanced p { margin: .45rem 0; }
+.fwInfo .firmwareAlert { margin-left: .3rem; padding: 0; background: none; vertical-align: middle; }
+.fwGuide { margin-top: 1.25rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: .9rem; }
+.fwGuide[open] { background: var(--wash); }
+.fwGuide summary { font-weight: 650; cursor: pointer; }
+.fwGuide p, .fwGuide ol { margin: .75rem 0 0; font-size: .94rem; line-height: 1.5; }
+.fwGuide p { color: var(--muted); }
+.fwGuide ol { padding-left: 1.35rem; }
+.fwGuide li { padding-left: .25rem; }
+.fwGuide li + li { margin-top: .5rem; }
+.fwGuide li::marker { color: var(--blue); font-weight: 650; }
 .fwManual { margin-top: 1.25rem; }
 .fwManual summary { color: var(--ink); font-weight: 650; cursor: pointer; }
 .fwManual :is(ol, ul) { padding-left: 1.2rem; }

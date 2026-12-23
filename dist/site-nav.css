@@ -103,18 +103,7 @@
   stroke-linejoin: round;
 }
 .navIconPlay { fill: currentColor; stroke-width: 1; }
-.navAlert {
-  display: inline-grid;
-  place-items: center;
-  width: 1.05rem;
-  height: 1.05rem;
-  border-radius: 50%;
-  background: #a85a06;
-  color: #fff;
-  font-size: .72rem;
-  font-weight: 700;
-  line-height: 1;
-}
+.navAlert { display: inline-flex; color: #2257c5; }
 @media (max-width: 62rem) {
   .siteNav { flex-wrap: wrap; gap: 0; padding-top: .8rem; }
   .navItems { width: 100%; justify-content: space-between; }

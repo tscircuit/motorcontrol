@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { CurrentChart } from "./CurrentChart";
 import { CURRENT_WINDOW_MS, rampPresets, type ControlMode, type MotorDevice } from "./device";
-import { firmwareState } from "./firmware";
+import { FirmwareWarning } from "../site-header";
+import { firmwareState, ss8812tBoard } from "./firmware";
 import { isPresetKeys, keyCaps, keyName, keysId, keysLabel, presetKeys, type KeyScheme } from "./keys";
 import { MotorPreview } from "./MotorPreview";
 import type { MotorStore } from "./store";
@@ -409,15 +410,18 @@ export function MotorCard({ device, store, onFirmware }: {
                   </span>
                 </span>
               ) : null}
-              {device.board.label}
+              {d?.board_id === ss8812tBoard ? "SS8812T" : device.board.label}
               <span aria-hidden="true"> · </span>
               {device.simulated ? "No hardware connected" : `Firmware ${firmware.current}`}
               {typeof pwr === "number" ? <span> · PWR {pwr.toFixed(2)} V</span> : null}
-              {firmware.outdated && !device.simulated ? (
-                <a className="firmwareAlert" href="firmware.html" onClick={onFirmware} title={firmware.reason}
-                  aria-label={`${firmware.reason} Open the firmware page.`}>!</a>
-              ) : null}
             </p>
+            {d && !device.lost && !device.simulated && firmware.outdated ? (
+              <a className="firmwareAlert" href={d.board_id === ss8812tBoard ? "firmware.html#ss8812t" : "firmware.html"}
+                onClick={onFirmware} title={firmware.reason}>
+                <FirmwareWarning />
+                {firmware.versionKnown ? `Update to v${firmware.target}` : "Check firmware"}
+              </a>
+            ) : null}
           </div>
           <span className={"pill is-" + state}>{stateText[state]}</span>
           <Settings device={device} store={store} />

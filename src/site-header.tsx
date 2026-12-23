@@ -18,6 +18,15 @@ const resources = [
 /** The setup walkthrough: plug in, connect, more motors, arrow keys. */
 export const howToVideo = "https://www.youtube.com/watch?v=YNoK7rbiVIM";
 
+export function FirmwareWarning() {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+      <path fill="currentColor" d="M6.8 2a1.38 1.38 0 0 1 2.4 0l6.1 10.7a1.38 1.38 0 0 1-1.2 2.05H1.9A1.38 1.38 0 0 1 .7 12.7Z" />
+      <path stroke="white" strokeWidth="1.65" strokeLinecap="round" d="M8 5.7v3.5M8 11.9v.1" />
+    </svg>
+  );
+}
+
 export interface SiteHeaderProps {
   page: string;
   /** In the Motors app, page changes happen in place so motors stay connected. */
@@ -41,7 +50,7 @@ export function SiteHeader({ page, onNavigate, firmwareAlert, desktop }: SiteHea
           <a href="/" aria-current={current("index.html")} onClick={inApp("/")}>Motors</a>
           <a href="firmware.html" aria-current={current("firmware.html")} onClick={inApp("firmware.html")}>
             Firmware
-            {firmwareAlert ? <span className="navAlert" title="A firmware update is available">!</span> : null}
+            {firmwareAlert ? <span className="navAlert" role="img" aria-label="Check firmware" title="Check connected firmware"><FirmwareWarning /></span> : null}
           </a>
           {desktop ? (
             <a className="desktopLink" href="/_desktop/batch.html">Bulk flash</a>
