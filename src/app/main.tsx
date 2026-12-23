@@ -76,7 +76,7 @@ function App() {
     event.preventDefault();
     const next = pageOf(href);
     if (next !== page) {
-      history.pushState(null, "", (next === "firmware.html" ? "firmware.html" : "./") + location.search);
+      history.pushState(null, "", (next === "firmware.html" ? "firmware.html" : "./") + location.search + event.currentTarget.hash);
       setPage(next);
       window.scrollTo(0, 0);
     }

@@ -35,3 +35,14 @@ manifest.rp2040_drv8462_nema23 = {
   sha256: createHash("sha256").update(await readFile(`dist/firmware/${wago}`)).digest("hex"),
 };
 await writeFile("dist/firmware/manifest.json", JSON.stringify(manifest, null, 2) + "\n");
+
+// Provide the classic dashboards with the same targets as the React app.
+await build({
+  entryPoints: ["src/app/legacy-firmware.ts"],
+  outfile: "dist/firmware-status.js",
+  bundle: true,
+  format: "iife",
+  globalName: "FirmwareStatus",
+  target: "es2022",
+  footer: { js: "if (typeof module !== 'undefined') module.exports = FirmwareStatus;" },
+});

@@ -41,7 +41,7 @@ function result(row) {
   if (row.mode === "boot") return ["Ready to flash", "Keep PWR unplugged", ""];
   if (row.verifiedAt) return ["Verified v" + row.firmware, row.mode === "offline" ? "Saved in this batch" : "Write and startup passed", "good"];
   if (row.mode === "offline") return ["Disconnected", "", ""];
-  if (!row.healthy) return ["Update available", "Unplug PWR and enter BOOT", "wait"];
+  if (!row.healthy) return ["⚠︎ Update to v" + state.version, "Unplug PWR and enter BOOT", "update"];
   return ["Running v" + row.version, can(row, "spin") ? "Ready for spin test" : row.dataOnly ? "DATA only" : "Check 9 V PD supply", ""];
 }
 
@@ -53,6 +53,11 @@ function updateBoard(row, blocked) {
     const box = node.querySelector("input");
     box.setAttribute("aria-label", "Select board " + id);
     box.onchange = () => { if (box.checked) selected.add(id); else selected.delete(id); render(); };
+    node.querySelector(".updateGuide").onclick = () => {
+      const steps = document.querySelector(".procedure");
+      if (steps) steps.open = true;
+      document.querySelector(".guide").scrollIntoView({block: "nearest"});
+    };
     node.querySelector(".blink").onclick = () => run("identify", [id]);
     for (const b of node.querySelectorAll("[data-result]")) b.onclick = async () => {
       try { await call("mark", {uid: id, result: b.dataset.result}); await poll(); }
@@ -79,7 +84,9 @@ function updateBoard(row, blocked) {
   set(".temp", Number.isFinite(row.temp) ? row.temp.toFixed(1) + " °C" : "");
   const [name, note, kind] = result(row);
   el(".result").className = "result " + kind;
-  set(".result strong", name);
+  el(".result strong").hidden = kind === "update";
+  el(".updateGuide").hidden = kind !== "update";
+  set(kind === "update" ? ".updateGuide" : ".result strong", name);
   set(".result small", note);
   el(".judge").hidden = row.spin !== "complete" || !!row.observed || !!row.error || blocked;
 }

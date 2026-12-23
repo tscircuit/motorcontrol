@@ -175,6 +175,16 @@ test("flags outdated and unverifiable firmware", () => {
   assert.deepEqual([unlisted.outdated, unlisted.image, unlisted.target], [true, null, "1.0.17"]);
 });
 
+test("SS8812T updates use the desktop image and never suggest a downgrade or UF2", () => {
+  const ch = { type: "telemetry" as const, protocol: 3, board_id: "ch32x035_ss8812t_nema17", firmware: "native-c-ch32" };
+  const wrong = { [ch.board_id]: { file: "rp2040.uf2", version: "1.0.25", sha256: "" } };
+  for (const [firmware_version, expected] of [["0.1.0", true], ["0.4.1", true], ["0.5.0", false], ["0.10.0", false]] as const) {
+    const status = firmwareState({ ...ch, firmware_version }, wrong);
+    assert.deepEqual([status.target, status.outdated, status.image, status.versionKnown], ["0.5.0", expected, null, true]);
+  }
+  assert.equal(firmwareState(ch, null).versionKnown, false);
+});
+
 test("CH32 NEMA17 uses the shared stepper card from either chooser and on reconnect", async (t) => {
   const info = { usbVendorId: 0x1209, usbProductId: 0xd035 };
   const telemetry = {
