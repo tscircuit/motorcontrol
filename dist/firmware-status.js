@@ -55,7 +55,7 @@ var FirmwareStatus = (() => {
 
   // src/app/firmware.ts
   var ss8812tBoard = "ch32x035_ss8812t_nema17";
-  var ss8812tVersion = "0.5.0";
+  var ss8812tVersion = "0.6.0";
   var requiredVersion = "1.0.17";
   function parse(version) {
     const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version ?? "");

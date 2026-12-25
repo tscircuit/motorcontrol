@@ -17,6 +17,8 @@ export interface Capabilities {
   jog_update_supported?: boolean;
   deceleration_supported?: boolean;
   hold_position_supported?: boolean;
+  current_control_supported?: boolean;
+  max_peak_ma?: number;
   identify_led_supported?: boolean;
   buzzer_hz?: number;
   pd_voltages?: number[];
@@ -45,6 +47,11 @@ export interface Telemetry {
   winding_current_a?: (number | null)[] | null;
   current_a?: number | null;
   current_available?: boolean;
+  /** SS8812T reference settings. These are commands, independent of sensing. */
+  run_current_percent?: number;
+  hold_current_percent?: number;
+  peak_setpoint_ma?: number;
+  pd_contract_mw?: number;
   /** "off", a colour name, or "on" for a single-colour LED. */
   led_color?: string;
   buzzer_on?: boolean;

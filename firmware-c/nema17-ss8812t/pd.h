@@ -6,12 +6,14 @@ enum pd_phase { PD_OFF, PD_QUEUED, PD_SENT, PD_VERIFIED, PD_FAILED };
 static struct {
     enum pd_phase phase;
     unsigned volts;
+    unsigned power_mw;
     uint32_t since;
     const char *error;
     bool return_to_default;
 } pd;
 
 unsigned board_pd_requested(void) { return pd.volts; }
+unsigned board_pd_power_mw(void) { return pd.phase == PD_VERIFIED ? pd.power_mw : 0; }
 const char *board_pd_error(void) { return pd.error; }
 unsigned board_pd_state(void) { return USBPD_GetState(); }
 unsigned board_pd_source_profiles(void) { return USBPD_GetCapabilities(NULL); }
@@ -94,8 +96,15 @@ static void send_voltage(unsigned volts)
             if (volts != 5) pd_fail(no_pdo);
         } else {
             s_instance.state = eSTATE_WAIT_ACCEPT;
+            USBPD_SPR_CapabilitiesMessage_t *caps;
+            USBPD_GetCapabilities(&caps);
+            // The pinned sink requests the advertised current of this fixed PDO.
+            unsigned mw = volts * caps->Source[index].FixedSupply.MaxCurrentIn10mA * 10u;
             if (USBPD_SelectPDO(index, 0) == eUSBPD_OK) {
-                if (volts != 5) pd.phase = PD_SENT;
+                if (volts != 5) {
+                    pd.power_mw = mw;
+                    pd.phase = PD_SENT;
+                }
             } else {
                 s_instance.state = eSTATE_PS_RDY;
                 if (volts != 5) pd_fail("USB-PD request failed");

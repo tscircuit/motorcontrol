@@ -119,6 +119,27 @@ Firmware v0.4.1 adds three diagnostic fields to `driver_status`. Reading them do
 
 The timer can stop the bridge before the foreground records the final gap. Check the trip count as well as the reported intervals. Motorcontrol sends a heartbeat every 400 ms while the tab is visible. The firmware timeout is 1.5 seconds. Status requests alone do not keep the motor running.
 
+## CH32 NEMA17 current
+
+Firmware v0.6.0 adds `set_motor_current` for `ch32x035_ss8812t_nema17`. Require fresh telemetry with `capabilities.current_control_supported: true` and `capabilities.max_peak_ma: 1320`. Existing hosts start at the previous 30% reference. Configuration alone cannot start motion, enable holding, negotiate voltage or save voltage approval.
+
+With motion, holding and tracking stopped, send a heartbeat, then set both percentages together. Keep sending heartbeats every 400 ms. The example changes the reference for a session and then restores the default. Wait for each acknowledgement and confirm the settings with fresh telemetry.
+
+```jsonl
+{"cmd":"heartbeat"}
+{"cmd":"set_motor_current","run_percent":60,"hold_percent":25,"accept_risk":true,"id":14}
+{"cmd":"status","id":15}
+{"cmd":"set_motor_current","run_percent":30,"hold_percent":30,"id":16}
+{"cmd":"status","id":17}
+```
+
+- Both percentages must be JSON integers from 10 through 100, in increments of 5. Hold must be at or below Run. Duplicate and extra fields are rejected.
+- Above 30% Run, include literal `accept_risk: true` and check the motor and driver ratings. Omit this field otherwise. Saved unsafe voltage approval has no effect here. Raising current requires a healthy driver and valid board temperature below 60 °C. Motion above 30% stops at 65 °C. The existing 75 °C shutdown remains at lower settings.
+- Above 60% Run, starting motion or tracking requires a verified profile of at least 9000 mW. `pd_contract_mw` is the capacity of the verified fixed USB-PD profile, zero before verification. Use a supply with enough additional capacity for the load.
+- `run_current_percent` and `hold_current_percent` report the configured levels. `peak_setpoint_ma` in telemetry and `driver_status` reports the active full-scale reference before phase scaling, zero with outputs off. The example gives 792 mA while running and 330 mA when holding. Current measurement stays unavailable.
+- Finite moves and jog braking use Hold if `hold_position` is enabled. Tracking uses Hold at its target, releases after two seconds and restores Run on retarget. `stop` releases immediately and keeps the settings for the session.
+- Restart, USB deconfiguration or a missing heartbeat for over 1.5 seconds resets both to 30%. Loss of motor power, a temperature trip or a driver fault during motion also releases the coils. Check the next telemetry frame before restarting. No current setting is written to flash.
+
 ## CH32 NEMA17 USB-PD
 
 The [CH32X035 and SS8812T firmware](../firmware-c/nema17-ss8812t) from v0.3.0 onward advertises `board_id: "ch32x035_ss8812t_nema17"`, `capabilities.pd_voltages: [9,12,15,20]` and `capabilities.pd_override_above_v: 9`. These are firmware choices. The attached supply must offer the selected fixed PDO at 500 mA or more. No PPS or nearby-voltage substitution is used.

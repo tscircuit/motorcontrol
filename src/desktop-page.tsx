@@ -51,6 +51,7 @@ export function DesktopPage() {
               <ol>
                 <li>Choose <strong>Jog</strong> and hold an arrow to turn the motor. Release it to stop.</li>
                 <li>Adjust <strong>Speed</strong> to change the RPM, or choose <strong>Step</strong> to move a fixed distance.</li>
+                <li>Stop the NEMA17 and open <strong>Power</strong> to set Run and Hold current. Physical SS8812T boards need firmware v0.6.0 or later.</li>
                 <li>When you’re ready, connect your motor’s <strong>DATA</strong> port to your computer and choose <strong>Auto Detect</strong>.</li>
               </ol>
               <p className="footnote">On Mac, the controls open in their own window. On Windows, they open in your browser.</p>

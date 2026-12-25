@@ -5,6 +5,7 @@ import { FirmwareWarning } from "../site-header";
 import { firmwareState, ss8812tBoard } from "./firmware";
 import { isPresetKeys, keyCaps, keyName, keysId, keysLabel, presetKeys, type KeyScheme } from "./keys";
 import { MotorPreview } from "./MotorPreview";
+import { MotorPower } from "./MotorPower";
 import type { MotorStore } from "./store";
 import { TemperatureChart } from "./TemperatureChart";
 
@@ -386,7 +387,7 @@ export function MotorCard({ device, store, onFirmware }: {
   const caps = s.keys ? keyCaps(s.keys) : [];
   const pwr = device.guardedPower && usable ? d?.pwr_vbus_v : null;
   const high = device.guardedPower && usable && ((d?.motor_power_ready && (d.pd_voltage_requested ?? 0) > 9) || (pwr ?? 0) > 9.5);
-  const arrowsOff = !usable || (device.guardedPower && device.powering) || (s.mode === "step" && device.stepping);
+  const arrowsOff = !usable || device.settingCurrent || (device.guardedPower && device.powering) || (s.mode === "step" && device.stepping);
   return (
     <li className={"motor" + (device.lost ? " isLost" : "")}>
       <MotorPreview family={device.board.family} position={d?.position_full_steps ?? null}
@@ -479,6 +480,7 @@ export function MotorCard({ device, store, onFirmware }: {
               onChange={(event) => device.updateSettings({ hold: event.target.checked })} />
             Hold position when stopped
           </label>
+          <MotorPower device={device} />
         </div>
       </div>
 

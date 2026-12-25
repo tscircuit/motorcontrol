@@ -1,6 +1,16 @@
 # NEMA17 CH32X035G8R6 and SS8812T
 
-Version 0.5.0 targets the CH32X035G8R6 and SS8812T on the [v0.6.3 NEMA17 PCB](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#pcb). It adds an opt-in unsafe mode setting stored on each controller. It retains the v0.4.1 motion supervision fix, 800 RPM commands, tracking and all four USB-PD voltage modes. It uses the WCH bootloader. The RP2040 updater images are unchanged.
+Version 0.6.0 adds run and hold current settings for the CH32X035G8R6 and SS8812T on the [v0.6.3 NEMA17 PCB](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#pcb). It retains saved voltage approval, motion supervision, 800 RPM commands and tracking. It uses the WCH bootloader. The RP2040 updater images are unchanged.
+
+## Motor current
+
+In **Motors**, stop the motor to release the coils. Open **Power**, adjust **Run** and **Hold**, and apply both together. Run sets the current during motion. Hold sets the current when holding position, including a settled tracking target before release. A lower Hold setting reduces heating and holding torque. The Stop button always releases the coils. For USB-PD supply selection use **⋯ → Motor voltage**.
+
+Both settings default to 30% (396 mA peak). Each 5% step adds 66 mA. The percentage controls the current reference. The dashboard shows a nominal peak per winding. Supply watts, winding RMS and measured winding current are different quantities. The board uses a 10 kΩ / 10 kΩ divider and 0.25 Ω sense resistors. At full duty, 1.65 V / (5 × 0.25 Ω) gives 1.32 A peak. See the [SS8812T datasheet, pages 4 and 10](https://atta.szlcsc.com/upload/public/pdf/source/20220512/63C2AAFD199158A7C3A6952DFC99B1DC.pdf#page=10). Accuracy decreases below 1 V reference, which includes the default setting.
+
+**Higher current is experimental.** Check the motor rating and available supply power. Increase gradually from the default and measure winding current and motor and driver temperatures under the intended load. The board thermistor cannot measure winding or die temperature. The top slider value is the circuit's nominal range limit. Continuous operation at elevated settings needs bench validation.
+
+Above 30%, motion stops at a board temperature of 65 °C. Above 60%, the negotiated fixed USB-PD profile must offer at least 9 W. A 9 V, 1 A profile meets this firmware check. It does not guarantee enough power for a particular mechanical load. See [current protocol and reset behavior](../../docs/protocol.md#ch32-nema17-current).
 
 ## Speed
 
@@ -14,7 +24,7 @@ The firmware prepares the fixed portions of status messages at startup. Periodic
 
 1. Stop the motor and disconnect PWR. Keep DATA connected. Use the serial command `{"cmd":"bootloader","id":1}` to enter the WCH loader, then close the port. For recovery with all power disconnected, hold BOOT while connecting DATA and release it.
 2. With only the intended WCH target present, check the chip and UID with `wchisp info`. For the correct CH32X035G8R6, run `wchisp flash nema17.bin` and check for `Verify OK`. The step counter resets on reboot.
-3. Check `status` on the DATA port at 115200 baud. Look for board ID `ch32x035_ss8812t_nema17`, firmware `0.5.0`, disabled outputs, no active voltage request, and the expected temperature.
+3. Check `status` on the DATA port at 115200 baud. Look for board ID `ch32x035_ss8812t_nema17`, firmware `0.6.0`, disabled outputs, no active voltage request, and the expected temperature.
 4. In Motorcontrol Desktop or [Motorcontrol](https://motorcontrol.tscircuit.com/), open the motor’s **⋯ → Motor voltage** menu. A voltage selection requests power immediately. The first move defaults to 9 V.
 5. To remember approval for higher voltages, check **Unsafe mode** and confirm the warning. You can also confirm when choosing 12, 15 or 20 V. The board remembers this for everyone using it, across resets, unplugging and switching computers. The warning icon stays visible even at 9 V. To revoke approval, stop the motor and uncheck **Unsafe mode**. Verify that the icon clears and check measured PWR.
 6. A reset leaves outputs off and makes no voltage request. Faults and loss of heartbeat can still stop motor power. Stop releases the bridge. Disconnect PWR to remove input power.

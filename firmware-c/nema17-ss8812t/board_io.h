@@ -14,6 +14,7 @@ bool board_power_detached(int vm_mv);
 void board_pd_tick(int vm_mv, bool allow_high);
 const char *board_pd_request(unsigned volts, int vm_mv);
 unsigned board_pd_requested(void);
+unsigned board_pd_power_mw(void);
 bool board_pd_ready(int vm_mv);
 const char *board_pd_error(void);
 unsigned board_pd_state(void);

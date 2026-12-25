@@ -68,6 +68,30 @@ static bool heartbeat_current(uint32_t now)
 
 #include "phase-clock.h"
 
+// Session settings, independent of the saved USB-PD permission.
+#define DEFAULT_CURRENT 30u
+static unsigned run_percent = DEFAULT_CURRENT, hold_percent = DEFAULT_CURRENT;
+
+static void reset_current(void)
+{
+    if (run_percent != DEFAULT_CURRENT || hold_percent != DEFAULT_CURRENT) {
+        run_percent = hold_percent = DEFAULT_CURRENT;
+        report_change = true;
+    }
+}
+
+static const char *current_error(void)
+{
+    if (run_percent <= DEFAULT_CURRENT) return NULL;
+    if (temperature >= 6500) return "High current stopped at 65 C";
+    if (driver_fault || !bridge_healthy()) return "Check driver before using higher current";
+    // A 9 V / 500 mA contract can be below even the stationary winding
+    // and bridge losses at full scale. Require headroom for the upper range.
+    if (run_percent > 60 && board_pd_power_mw() < 9000)
+        return "Above 60% current use a USB-PD profile rated at least 9 W";
+    return NULL;
+}
+
 static void disable_driver(const char *reason)
 {
     if (clock_state != CLOCK_OFF) clock_halt(CLOCK_OFF);
@@ -81,6 +105,7 @@ static void finish_move(const char *reason)
 {
     clock_halt(CLOCK_OFF);
     if (hold_at_end) {
+        bridge_current(hold_percent);
         mode = HOLDING;
         stop_reason = reason;
     } else {
@@ -94,18 +119,27 @@ static void motion_tick(uint32_t now)
     if (!heartbeat_current(now)) {
         lease_seen = false;
         if (mode != IDLE) disable_driver("Browser heartbeat lost");
+        reset_current();
         return;
     }
     if (mode == IDLE) return;
     if (!board_pd_ready(vm_mv) || !temperature_ok || temperature >= 7500) {
         disable_driver(!temperature_ok ? "Temperature sensor fault" :
                        temperature >= 7500 ? "Thermal shutdown" : "Motor power lost");
+        reset_current();
         return;
     }
     if (tracking_idle()) return;
     if (!bridge_healthy()) {
         driver_fault = true;
         disable_driver("SS8812T fault");
+        reset_current();
+        return;
+    }
+    const char *error = current_error();
+    if (error) {
+        disable_driver(error);
+        reset_current();
         return;
     }
     if (mode == TRACKING) {
@@ -117,6 +151,7 @@ static void motion_tick(uint32_t now)
             }
             position += step;
             bridge_phase(position);
+            if (position == tracking.goal) bridge_current(hold_percent);
         }
         if (position != tracking.goal || step) tracking.settled_at = now;
         else if (now - tracking.settled_at >= Ticks_from_Us(2000000)) {
@@ -218,7 +253,7 @@ static void telemetry_init(void)
     identity_len = mini_snprintf(identity, sizeof(identity),
         "{\"type\":\"telemetry\",\"protocol\":3,\"board_id\":\"ch32x035_ss8812t_nema17\","
         "\"board\":\"NEMA17\",\"device_name\":\"NEMA17\",\"device_id\":\"ch17-%08x%08x%08x\","
-        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"0.5.0\",",
+        "\"firmware\":\"native-c-ch32\",\"firmware_version\":\"0.6.0\",",
         (unsigned)ESIG->UID0, (unsigned)ESIG->UID1, (unsigned)ESIG->UID2);
     capabilities_len = mini_snprintf(capabilities, sizeof(capabilities),
         "\"capabilities\":{\"song_supported\":true,\"song_format\":\"u16le-hz-u16le-ms\",\"song_max_bytes\":192,"
@@ -227,6 +262,7 @@ static void telemetry_init(void)
         "\"start_below_c\":60,\"shutdown_c\":75,\"heartbeat_timeout_ms\":1500,"
         "\"pd_voltages\":[9,12,15,20],\"pd_override_above_v\":9,\"persistent_unsafe_mode_supported\":true,\"pd_settle_ms\":2200,\"protected_rail_voltage_supported\":false,"
         "\"current_measurement_supported\":false,\"bootloader_supported\":true,\"identify_led_supported\":true,"
+        "\"current_control_supported\":true,\"max_peak_ma\":1320,"
         "\"acceleration_supported\":true,\"min_acceleration_sps2\":10,\"max_acceleration_sps2\":4000,"
         "\"tracking_supported\":true,\"jog_update_supported\":true,\"deceleration_supported\":true,\"hold_position_supported\":true}}\n",
         BUZZER_HZ, FULL_STEPS, MAX_RATE / 1000u, MAX_RATE % 1000u, MAX_RPM, MAX_STEPS);
@@ -277,6 +313,7 @@ static void telemetry(void)
     VALUE("pwr_vbus_v", vm_mv < 0 ? "null" : decimal(number_buf, vm_mv / 10, 100));
     VALUE("unsafe_mode", boolean(unsafe_mode));
     UINT_FIELD("pd_voltage_requested", board_pd_requested());
+    UINT_FIELD("pd_contract_mw", powered ? board_pd_power_mw() : 0);
     VALUE("motor_power_ready", boolean(powered));
     UINT_FIELD("pd_state", board_pd_state());
     UINT_FIELD("pd_source_profiles", board_pd_source_profiles());
@@ -288,6 +325,9 @@ static void telemetry(void)
     VALUE("position_full_steps", decimal(number_buf, pos, HW_RESOLUTION));
     VALUE("target_full_steps", mode == TRACKING ? decimal(number_buf, tracking.goal, HW_RESOLUTION) : "null");
     TEXT("stop_reason", stop_reason);
+    UINT_FIELD("run_current_percent", run_percent);
+    UINT_FIELD("hold_current_percent", hold_percent);
+    UINT_FIELD("peak_setpoint_ma", bridge_peak_ma());
     LIT("\"current_a\":null,\"current_available\":false,\"usb_name_supported\":false,");
     VALUE("buzzer_on", boolean(frequency != 0));
     VALUE("buzzer_pin_toggled", boolean(buzzer_levels == 3));
@@ -321,7 +361,7 @@ static void driver_status(unsigned id)
         "{\"type\":\"ack\",\"id\":%u,\"ok\":true,\"gpio_b\":%u,\"fault_n\":%s,"
         "\"peak_setpoint_ma\":%u,\"phase_clock_ok\":%s,\"phase_probe_cycles\":%u,"
         "\"max_report_us\":%u,\"max_motion_gap_us\":%u,\"supervision_trips\":%u}\n",
-        id, bridge_pins(), boolean(bridge_healthy()), mode == IDLE || tracking_idle() ? 0u : 396u,
+        id, bridge_pins(), boolean(bridge_healthy()), bridge_peak_ma(),
         boolean(clock_ok), (unsigned)probe_cycles,
         (unsigned)(max_report_ticks / Ticks_from_Us(1)), (unsigned)(max_service_ticks / Ticks_from_Us(1)),
         (unsigned)supervision_trips);
@@ -421,6 +461,34 @@ static int number(const struct request *request, const char *key, int scale, int
 
 #include "unsafe-mode.h"
 
+static unsigned current_percent(const struct request *r, const char *key)
+{
+    const struct field *f = find_field(r, key);
+    if (!f || f->quoted || f->value_len > 3 || f->value[0] == '0') return 0;
+    int value = number(r, key, 1, 0);
+    return value >= 10 && value <= 100 && value % 5 == 0 ? (unsigned)value : 0;
+}
+
+static const char *set_motor_current(const struct request *r)
+{
+    if (mode != IDLE) return "Stop the motor and release hold before changing current";
+    unsigned run = current_percent(r, "run_percent"), hold = current_percent(r, "hold_percent");
+    if (!run || !hold || hold > run) return "Use 10 to 100 in steps of 5 with hold at or below run";
+    bool high = run > DEFAULT_CURRENT;
+    if (high && !matches(find_field(r, "accept_risk"), "true", false))
+        return "Confirm higher current before applying";
+    unsigned expected = 3 + (find_field(r, "id") != NULL) + high;
+    if (r->count != expected || (find_field(r, "id") && number(r, "id", 1, -1) < 0))
+        return "Unexpected or duplicate current field";
+    if (!heartbeat_current(funSysTick32())) return "Heartbeat required for current control";
+    if (high && (!temperature_ok || temperature >= 6000 || driver_fault || !bridge_healthy()))
+        return "Check temperature and driver before increasing current";
+    run_percent = run;
+    hold_percent = hold;
+    report_change = true;
+    return NULL;
+}
+
 // A single voltage-specific command, never an arm bit for a later request.
 // Accept only literal JSON integers, one command, and one true acknowledgement.
 static const char *request_power(const struct request *r, bool override)
@@ -477,14 +545,18 @@ static const char *start_move(const struct request *request, bool jog)
     if (!heartbeat_current(funSysTick32())) return "Browser heartbeat required";
     if (!board_pd_ready(vm_mv)) return "USB-PD motor supply is not ready";
     if (!temperature_ok || temperature >= 6000) return "Temperature is unavailable or too high to start";
+    const char *current_fault = current_error();
+    if (current_fault) return current_fault;
     bool starting = mode == IDLE || mode == HOLDING;
     if (mode == IDLE) {
         silence();
-        driver_fault = !bridge_start(position);
+        driver_fault = !bridge_start(position, run_percent);
         if (driver_fault) {
             disable_driver("SS8812T fault on wake");
             return stop_reason;
         }
+    } else if (mode == HOLDING) {
+        bridge_current(run_percent);
     }
     unsigned multiplier = HW_RESOLUTION / factor;
     unsigned next_target = (unsigned)selected_speed * multiplier;
@@ -539,6 +611,8 @@ static void command(void)
             target = 0;
             hold_at_end = matches(find_field(&request, "hold_position"), "true", false);
         } else if (mode == FINITE) error = "Motor is running a finite move";
+    } else if (matches(cmd, "set_motor_current", true)) {
+        error = set_motor_current(&request);
     } else if (matches(cmd, "set_unsafe_mode", true)) {
         error = set_unsafe_mode(&request);
     } else if (matches(cmd, "set_pd_voltage", true)) {
@@ -670,6 +744,7 @@ int main(void)
         }
         if (!USBFSCTX.USBFS_DevConfig) {
             disable_driver("");
+            reset_current();
             lease_seen = false;
             used = tx_offset = tx_length = 0;
             rx_tail = rx_head;

@@ -23,7 +23,9 @@ class Controller:
                       motor_enabled=False, motor_holding=False, motion_mode="stopped", sensor_error=False,
                       driver_fault_asserted=False, temperature_c=20, pd_state=0, pd_source_profiles=0,
                       pd_voltage_requested=0, motor_power_ready=False, unsafe_mode=False, pwr_vbus_v=0, position_full_steps=10,
-                      capabilities=dict(persistent_unsafe_mode_supported=True, max_speed_rpm=800, pd_override_above_v=9, pd_voltages=[9, 12, 15, 20],
+                      run_current_percent=30, hold_current_percent=30,
+                      capabilities=dict(current_control_supported=True, max_peak_ma=1320,
+                                        persistent_unsafe_mode_supported=True, max_speed_rpm=800, pd_override_above_v=9, pd_voltages=[9, 12, 15, 20],
                                         full_steps_per_revolution=200, bootloader_supported=True))
         self.pins = dict(phase_clock_ok=True, phase_probe_cycles=1440000, supervision_trips=0,
                          gpio_b=90, peak_setpoint_ma=0, fault_n=True)
@@ -191,6 +193,16 @@ class StationTests(unittest.TestCase):
         self.run_job("spin")
         self.assertEqual(self.finish()[0]["spin"], "failed")
         self.assertNotIn("start", [c["cmd"] for c in self.board.commands])
+
+    def test_spin_rechecks_current_before_moving(self):
+        self.ports.append(self.board.device)
+        self.board.t.update(pwr_vbus_v=5, pd_source_profiles=4)
+        self.assertIn("spin", self.refresh()[0]["actions"])
+        self.board.t.update(run_current_percent=75)
+        self.run_job("spin")
+        self.assertEqual(self.finish()[0]["spin"], "failed")
+        self.assertNotIn("start", [c["cmd"] for c in self.board.commands])
+        self.assertNotIn("spin", self.refresh()[0]["actions"])
 
     def test_finite_spin_and_operator_check(self):
         self.ports.append(self.board.device)
