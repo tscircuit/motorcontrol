@@ -128,7 +128,12 @@ export class MotorDevice {
   get board(): BoardInfo { return boardInfo(this.last); }
   get name(): string { return this.kind === "nema8" ? "NEMA8" : this.settings.displayName || this.last?.device_name || this.board.label; }
   get isCh32(): boolean { return this.kind === "nema8" || this.last?.firmware === "native-c-ch32"; }
-  get caps(): Capabilities { return this.last?.capabilities ?? {}; }
+  get caps(): Capabilities {
+    const caps = this.last?.capabilities ?? {};
+    const fixed = this.board.fixedVoltage;
+    if (!fixed) return caps;
+    return { ...caps, pd_voltages: caps.pd_voltages?.filter(v => v === fixed) ?? [] };
+  }
   get guardedPower(): boolean {
     return this.last?.board_id === "ch32x035_ss8812t_nema17" && this.caps.pd_override_above_v === 9;
   }
@@ -616,6 +621,9 @@ export class MotorDevice {
   }
 
   async setVoltage(voltage: number, acceptRisk = false): Promise<void> {
+    const fixed = this.board.fixedVoltage;
+    if (fixed && (voltage !== fixed || !this.caps.pd_voltages?.includes(fixed)))
+      return this.fail("NEMA14 JST requires a 9 V profile.");
     if (this.guardedPower) {
       if (!this.canChangePower) return this.fail("Stop the motor before changing voltage.");
       if (!this.caps.pd_voltages?.includes(voltage)) return this.fail("Unsupported voltage.");
@@ -781,6 +789,9 @@ export class MotorDevice {
     const d = this.last!, c = this.caps;
     if (this.resting && d.temperature_c! >= (c.start_below_c ?? 60))
       throw Error("Too warm to start. Let the motor cool down first.");
+    const fixed = this.board.fixedVoltage;
+    if (fixed && (d.motor_power_ready ? d.pd_voltage_requested !== fixed : this.selectedVoltage !== fixed))
+      throw Error("Check the 9 V supply on the NEMA14 JST PWR port.");
     if (d.motor_power_ready) {
       if (this.guardedPower && d.pd_voltage_requested !== 9 && d.pd_voltage_requested !== this.confirmedVoltage)
         throw Error("Confirm the active voltage in Motor voltage or return to 9 V.");

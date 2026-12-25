@@ -9,6 +9,8 @@ export interface BoardInfo {
   /** Voltage requested automatically on the first move, when the board has a
    *  software-selectable USB-PD supply. */
   defaultVoltage: number;
+  /** Provisional JST profiles must never inherit legacy power settings. */
+  fixedVoltage?: number;
 }
 
 // 9 V is the voltage the NEMA17 kit was tested and calibrated at; 15 V is the
@@ -21,6 +23,8 @@ const known: Record<string, BoardInfo> = {
   rp2040_drv8847: { family: "nema17", label: "NEMA17", defaultVoltage: 9 },
   rp2040_drv8452_nema23: { family: "nema23", label: "NEMA23", defaultVoltage: 15 },
   rp2040_drv8462_nema23: { family: "nema23", label: "NEMA23", defaultVoltage: 15 },
+  rp2040_a4988_nema14_jst: { family: "nema14", label: "NEMA14 JST · RP2040", defaultVoltage: 9, fixedVoltage: 9 },
+  ch32x035_ss8812t_nema14_jst: { family: "nema14", label: "NEMA14 JST · CH32X035", defaultVoltage: 9, fixedVoltage: 9 },
   rp2040_a4988_nema14: { family: "nema14", label: "NEMA14", defaultVoltage: 15 },
   rp2040_a4988_nema14_v2: { family: "nema14", label: "NEMA14", defaultVoltage: 15 },
 };

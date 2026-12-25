@@ -915,3 +915,21 @@ test("SS8812T current requires idle, explicit higher power, the same live board 
   assert.equal(device.settingCurrent, false);
   await device.close();
 });
+
+test("NEMA14 JST isolates 9 V bring-up from legacy WAGO and saved power settings", async () => {
+  for (const board_id of ["rp2040_a4988_nema14_jst", "ch32x035_ss8812t_nema14_jst"]) {
+    const device = new MotorDevice({ now: Date.now, changed() {}, notify() {} });
+    device.last = { type: "telemetry", protocol: 3, board_id, capabilities: { pd_voltages: [5, 9, 15, 20] } };
+    device.settings.voltage = 15;
+    assert.equal(device.board.family, "nema14");
+    assert.deepEqual(device.caps.pd_voltages, [9]);
+    assert.equal(device.selectedVoltage, 9);
+    await device.setVoltage(20, true);
+    assert.match(device.error ?? "", /9 V/);
+    device.last.capabilities = { pd_voltages: [5, 15] };
+    assert.equal(device.selectedVoltage, null);
+    assert.equal(firmwareState(device.last, null).image, null);
+  }
+  for (const board_id of ["rp2040_a4988_nema14", "rp2040_a4988_nema14_v2"])
+    assert.equal(boardInfo({ board_id }).defaultVoltage, 15);
+});
