@@ -2,7 +2,7 @@ import { SiteHeader, howToVideo } from "./site-header";
 
 // The signing workflow publishes under a separate tag without moving the
 // tscircuit-desktop "latest" release. Update only after both builds are signed.
-const tag = "motorcontrol-b7b52e31eb73";
+const tag = "motorcontrol-bcbc4817aa64";
 const releases = "https://github.com/tscircuit/tscircuit-desktop/releases";
 const download = `${releases}/download/${tag}`;
 
