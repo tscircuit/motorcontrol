@@ -120,3 +120,196 @@ for(const [resolution,max] of [['quarter',10666.667],['half',5333.333],['full',2
  assert.equal(element('speed').step,'0.001');
 }
 console.log('PASS CH32 800 RPM command bounds on the motor bench');
+
+// Simulated Web Serial connection failure diagnostics and retry recovery.
+(async () => {
+  const benchHtml = fs.readFileSync(__dirname + "/../dist/motor-bench.html", "utf8");
+  const kitCss = fs.readFileSync(__dirname + "/../dist/kit-setup.css", "utf8");
+  assert.match(benchHtml, /id="connectError"[^>]*role="alert"/);
+  assert.match(benchHtml, /id="connectErrorTitle"/);
+  assert.match(benchHtml, /id="connectErrorGuidance"/);
+  assert.match(benchHtml, /id="connectErrorDetail"/);
+  const connIdx = benchHtml.indexOf('class="connection"');
+  const errIdx = benchHtml.indexOf('id="connectError"');
+  assert.ok(connIdx > 0 && errIdx > connIdx && errIdx - connIdx < 400, "connectError must appear right next to Connect board / connection bar");
+  assert.doesNotMatch(kitCss, /#connectError/, "guided setup must not hide #connectError");
+
+  function createBenchContext(platform) {
+    const els = new Map();
+    function el(id) {
+      if (!els.has(id)) {
+        els.set(id, {
+          id,
+          value: "",
+          disabled: false,
+          hidden: id === "connectError" || id === "connectErrorDetail",
+          textContent: "",
+          style: {},
+          replaceChildren(...children) { this.children = children; },
+          classList: { toggle() {} },
+          addEventListener(type, fn) { this[type] = fn; },
+          getBoundingClientRect() { return { width: 640, height: 300 }; },
+          getContext() { return new Proxy({}, { get: () => () => {} }); },
+        });
+      }
+      return els.get(id);
+    }
+    const ctx = {
+      BoardControls: require("../dist/board-controls.js"),
+      document: {
+        getElementById: el,
+        createElement: () => ({}),
+        addEventListener() {},
+        querySelectorAll: () => [],
+        body: { classList: { add() {}, remove() {} }, dataset: {} },
+        hidden: false,
+      },
+      window: { isSecureContext: true, addEventListener() {}, devicePixelRatio: 1 },
+      navigator: {
+        platform,
+        userAgent: platform.includes("Linux")
+          ? "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0"
+          : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0",
+        serial: { addEventListener() {}, requestPort: async () => { throw new Error("stub"); } },
+      },
+      URL,
+      location: { href: "https://example.test/motor-bench.html?setup=nema17" },
+      history: { replaceState() {} },
+      ResizeObserver: class { observe() {} },
+      setInterval() {},
+      setTimeout,
+      clearTimeout,
+      TextEncoder,
+      TextDecoder,
+      console,
+    };
+    vm.createContext(ctx);
+    vm.runInContext(kitScript, ctx);
+    vm.runInContext(fs.readFileSync(__dirname + "/../dist/app.js", "utf8"), ctx);
+    return { ctx, el, run: code => vm.runInContext(code, ctx) };
+  }
+
+  function makeFakePort({ onOpen, onSetSignals, onWrite } = {}) {
+    let closed = false;
+    let releaseRead;
+    const chunks = [];
+    const pushLine = line => {
+      const encoded = new TextEncoder().encode(line + "\n");
+      if (releaseRead) {
+        const resolve = releaseRead;
+        releaseRead = null;
+        resolve({ value: encoded, done: false });
+      } else {
+        chunks.push(encoded);
+      }
+    };
+    const fakePort = {
+      get closed() { return closed; },
+      async open(opts) {
+        if (onOpen) return onOpen(opts);
+      },
+      async setSignals(signals) {
+        if (onSetSignals) return onSetSignals(signals);
+      },
+      readable: {
+        getReader() {
+          return {
+            async read() {
+              if (chunks.length) return { value: chunks.shift(), done: false };
+              return new Promise(resolve => { releaseRead = resolve; });
+            },
+            async cancel() {
+              if (releaseRead) {
+                const resolve = releaseRead;
+                releaseRead = null;
+                resolve({ value: undefined, done: true });
+              }
+            },
+            releaseLock() {},
+          };
+        },
+      },
+      writable: {
+        getWriter() {
+          return {
+            async write(bytes) {
+              const text = new TextDecoder().decode(bytes).trim();
+              if (onWrite) await onWrite(JSON.parse(text), pushLine);
+            },
+            releaseLock() {},
+          };
+        },
+      },
+      async close() { closed = true; },
+    };
+    return fakePort;
+  }
+
+  const { ctx, el, run: runBench } = createBenchContext("Linux x86_64");
+
+  // 1. Chooser cancellation
+  const cancelErr = Object.assign(new Error("No port selected by the user."), { name: "NotFoundError" });
+  ctx.navigator.serial.requestPort = async () => { throw cancelErr; };
+  await runBench("connect()");
+  assert.equal(el("connectError").hidden, false);
+  assert.match(el("state").textContent, /no board selected/i);
+  assert.match(el("connectErrorTitle").textContent, /cancel/i);
+  assert.match(el("connectErrorDetail").textContent, /NotFoundError: No port selected by the user\./);
+  assert.equal(el("connect").disabled, false);
+
+  // 2. Generic Linux open failure -> mentions both busy/monitor AND possible permissions + getfacl + udev
+  const openErr = Object.assign(new Error("Failed to open serial port."), { name: "NetworkError" });
+  ctx.navigator.serial.requestPort = async () => makeFakePort({ onOpen: async () => { throw openErr; } });
+  await runBench("connect()");
+  assert.equal(el("connectError").hidden, false);
+  assert.match(el("state").textContent, /could not open/i);
+  assert.match(el("connectErrorTitle").textContent, /open/i);
+  assert.match(el("connectErrorGuidance").textContent, /serial monitor/i);
+  assert.match(el("connectErrorGuidance").textContent, /permission|read\/write access/i);
+  assert.match(el("connectErrorGuidance").textContent, /getfacl/i);
+  assert.match(el("connectErrorGuidance").textContent, /udev/i);
+  assert.match(el("connectErrorGuidance").textContent, /TAG\+="uaccess"/);
+  assert.match(el("connectErrorDetail").textContent, /NetworkError: Failed to open serial port\./);
+  assert.equal(el("connect").disabled, false);
+
+  // 3. Post-open handshake failure -> cleanup runs, explanation stays visible, retry allowed without reload
+  const silentPort = makeFakePort({
+    onWrite(cmd, pushLine) {
+      if (cmd.cmd === "status") {
+        pushLine(JSON.stringify({ type: "ack", id: cmd.id, ok: false, error: "Handshake rejected by bootloader" }));
+      }
+    },
+  });
+  ctx.navigator.serial.requestPort = async () => silentPort;
+  await runBench("connect()");
+  assert.equal(silentPort.closed, true, "failed handshake must close opened port during cleanup");
+  assert.equal(runBench("port"), null);
+  assert.equal(el("connectError").hidden, false, "explanation must stay visible after disconnect cleanup");
+  assert.match(el("state").textContent, /did not answer/i);
+  assert.match(el("connectErrorTitle").textContent, /opened.*not respond/i);
+  assert.match(el("connectErrorDetail").textContent, /Handshake rejected by bootloader/);
+  assert.equal(el("connect").disabled, false, "user must be able to retry without reloading");
+
+  // 4. Successful retry clears the prior error and connects cleanly
+  const healthyPort = makeFakePort({
+    onWrite(cmd, pushLine) {
+      if (cmd.cmd === "status") {
+        pushLine(JSON.stringify({ ...kitBoard, motor_power_ready: false }));
+        pushLine(JSON.stringify({ type: "ack", id: cmd.id, ok: true }));
+      }
+    },
+  });
+  ctx.navigator.serial.requestPort = async () => healthyPort;
+  await runBench("connect()");
+  assert.ok(runBench("port"), "retry must succeed without reloading");
+  assert.equal(el("connectError").hidden, true, "successful retry must hide prior error");
+  assert.equal(el("connectErrorTitle").textContent, "");
+  assert.equal(el("connectErrorGuidance").textContent, "");
+  assert.equal(el("connectErrorDetail").textContent, "");
+  assert.equal(el("state").textContent, "Connected");
+  assert.equal(el("connect").textContent, "Disconnect");
+  console.log("PASS Web Serial connect failure diagnostics (chooser cancel, Linux open permissions, post-open handshake cleanup, retry clear)");
+})().catch(err => {
+  console.error(err);
+  process.exit(1);
+});
