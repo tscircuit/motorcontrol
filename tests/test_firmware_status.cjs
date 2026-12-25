@@ -42,23 +42,23 @@ const ch17 = {type: "telemetry", board_id: "ch32x035_ss8812t_nema17", firmware: 
 const link = created[0];
 assert.ok(fs.existsSync("desktop/images/ss8812t-" + classify(ch17).target + ".bin"));
 api.receive("X", ch17);
-assert.match(link.textContent, /⚠.*SS8812T · Firmware 0.4.1 · Update to v0.5.0/);
+assert.match(link.textContent, /⚠.*SS8812T · Firmware 0.4.1 · Update to v0.6.0/);
 assert.equal(link.href, "firmware.html#ss8812t");
 assert.equal(link.style.color, "#2257c5");
 assert.equal(link.icon.style.color, "#c0271d");
 assert.match(link.icon.title, /Unsafe mode/);
 api.receive("X", {type: "telemetry", compact: true, pd_voltage_requested: 9});
-assert.match(link.textContent, /Update to v0.5.0/);
+assert.match(link.textContent, /Update to v0.6.0/);
 assert.equal(link.icon, null);
 api.disconnect("X");
 assert.equal(link.href, "firmware.html");
 assert.equal(link.style.color, "inherit");
 
-api.receive("X", {...ch17, firmware_version: "0.5.0",
+api.receive("X", {...ch17, firmware_version: "0.6.0",
   capabilities: {...ch17.capabilities, persistent_unsafe_mode_supported: true},
   motor_power_ready: false, pd_voltage_requested: 0, unsafe_mode: true});
 assert.match(link.icon.title, /saved on this board/);
-assert.equal(link.textContent, "SS8812T · Firmware 0.5.0");
+assert.equal(link.textContent, "SS8812T · Firmware 0.6.0");
 assert.equal(link.style.color, "inherit");
 api.receive("X", {type: "telemetry", compact: true, unsafe_mode: false});
 assert.doesNotMatch(link.textContent, /⚠/);

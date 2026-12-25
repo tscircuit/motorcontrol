@@ -8,7 +8,7 @@ use std::{env, thread::sleep, time::Duration};
 use wchisp::{Flashing, Transport};
 
 const CHIP: &str = "CH32X035G8R6";
-const IMAGE: &[u8] = include_bytes!("../../images/ss8812t-0.5.0.bin");
+const IMAGE: &[u8] = include_bytes!("../../images/ss8812t-0.6.0.bin");
 type UsbDevice = Device<GlobalContext>;
 
 struct Usb(DeviceHandle<GlobalContext>);

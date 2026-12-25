@@ -29,6 +29,8 @@ static const char *tracking_command(const struct request *r, bool start)
     if (!heartbeat_current(funSysTick32())) return "Heartbeat required";
     if (!board_pd_ready(vm_mv)) return "Motor power is not ready";
     if (!temperature_ok || temperature >= 6000) return "Temperature unavailable or too high";
+    const char *current_fault = current_error();
+    if (current_fault) return current_fault;
     int value = fixed(r, "target_full_steps", INT32_MIN);
     if (value < -100000000 || value > 100000000 || value % 250 ||
         position < -400000 || position > 400000) return "Invalid tracking position";
@@ -60,13 +62,15 @@ static const char *tracking_command(const struct request *r, bool start)
         report_change = true;
     }
     if (tracking.released && goal != position) {
-        driver_fault = !bridge_start(position);
+        driver_fault = !bridge_start(position, run_percent);
         if (driver_fault) {
             disable_driver("SS8812T fault on wake");
             return stop_reason;
         }
         tracking.released = false;
         tracking.sample_at = tracking.phase_at = tracking.settled_at = funSysTick32();
+    } else if (!tracking.released) {
+        bridge_current(goal == position ? hold_percent : run_percent);
     }
     retarget(&tracking, goal, position);
     return NULL;

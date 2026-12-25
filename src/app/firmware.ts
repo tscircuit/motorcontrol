@@ -11,7 +11,7 @@ export type Manifest = Record<string, FirmwareImage>;
 
 // This board uses the image bundled with Desktop, never an RP2040 UF2.
 export const ss8812tBoard = "ch32x035_ss8812t_nema17";
-export const ss8812tVersion = "0.5.0";
+export const ss8812tVersion = "0.6.0";
 
 /** Minimum version for boards the site ships no image for. */
 export const requiredVersion = "1.0.17";

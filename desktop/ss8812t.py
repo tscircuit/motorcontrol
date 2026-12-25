@@ -13,9 +13,9 @@ import firmware
 
 BOARD = "ch32x035_ss8812t_nema17"
 CHIP = "CH32X035G8R6"
-VERSION = "0.5.0"
-IMAGE = firmware.IMAGES / "ss8812t-0.5.0.bin"
-SHA256 = "733c8f7763b65eab864fa705f710e7242f476ee1595193253a4ab7e64f459001"
+VERSION = "0.6.0"
+IMAGE = firmware.IMAGES / "ss8812t-0.6.0.bin"
+SHA256 = "f8dabe0cfadc64a660dd2d4d1db12135e9b3a14c50866370f26e4ce77374a5de"
 HERE = Path(__file__).resolve().parent
 PROGRAMMER = "motorcontrol-isp.exe" if os.name == "nt" else "motorcontrol-isp"
 
@@ -130,9 +130,12 @@ def healthy(t, pins):
             abs(pins.get("phase_probe_cycles", 0) - 1440000) < 14400, "Check phase timer or supervision fault.")
     caps = t.get("capabilities", {})
     require(caps.get("full_steps_per_revolution") == 200 and caps.get("max_speed_rpm") == 800 and
+            caps.get("current_control_supported") is True and caps.get("max_peak_ma") == 1320 and
             caps.get("persistent_unsafe_mode_supported") is True and isinstance(t.get("unsafe_mode"), bool) and
             caps.get("pd_override_above_v") == 9 and caps.get("pd_voltages") == [9, 12, 15, 20],
             "Unexpected motor capabilities.")
+    require(t.get("run_current_percent") == 30 and t.get("hold_current_percent") == 30,
+            "Use the default 30% current for verification and spin tests.")
 
 
 def detached(t):

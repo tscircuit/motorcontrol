@@ -181,7 +181,7 @@ a { color: var(--blue); text-underline-offset: .2em; }
 
 /* ── Motor list ─────────────────────────────────────────────────────── */
 .listHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
-.motors { display: grid; gap: 1rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }
+.motors { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }
 .motor {
   display: grid;
   grid-template-columns: 12.5rem minmax(0, 1fr) 15rem;
@@ -421,6 +421,27 @@ a.firmwareAlert:hover { text-decoration: underline; }
 .hold input { width: 1.05rem; height: 1.05rem; accent-color: var(--blue); }
 .hold.isOff { color: var(--muted); }
 
+.motorPower { border-top: 1px solid var(--line); margin-top: .15rem; }
+.motorPower summary { display: flex; gap: .6rem; align-items: center; padding: .85rem 0 .15rem; list-style: none; cursor: pointer; }
+.motorPower summary::-webkit-details-marker { display: none; }
+.motorPower summary strong { color: var(--blue); font-weight: 600; }
+.motorPower summary span { flex: 1; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.motorPower summary svg { width: 1rem; flex: none; fill: none; stroke: var(--blue); stroke-width: 1.7; }
+.motorPower[open] summary svg { transform: rotate(180deg); }
+.powerEditor { display: grid; gap: .6rem; margin-top: .8rem; }
+.powerSlider { display: grid; grid-template-columns: 2.6rem minmax(3rem, 1fr) auto; gap: .55rem; align-items: center; }
+.powerSlider input { width: 100%; accent-color: var(--blue); margin: 0; min-height: 1.45rem; }
+.powerSlider output { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 7.6rem; text-align: right; }
+.powerSlider output span { color: var(--muted); font-weight: 500; display: inline-block; min-width: 4.6rem; }
+.powerEditor p { color: var(--muted); font-size: .82rem; line-height: 1.45; margin: 0; }
+.powerEditor .powerHeat { color: var(--amber); }
+.powerEditor [role="alert"] { color: var(--red); }
+.powerActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.powerActions button { border: 1px solid var(--line); border-radius: .45rem; padding: .45rem .8rem; background: transparent; font-weight: 550; font-size: .85rem; }
+.powerActions .isPrimary { color: white; background: var(--blue); border-color: var(--blue); }
+.powerActions .isPrimary:hover:enabled { background: var(--blue-dark); }
+.powerActions button:disabled { opacity: .55; }
+
 /* ── Temperature ────────────────────────────────────────────────────── */
 .temperature { margin: 0; }
 .temperature figcaption { display: flex; align-items: baseline; justify-content: space-between; color: var(--muted); font-size: .85rem; }
@@ -514,7 +535,10 @@ a.firmwareAlert:hover { text-decoration: underline; }
   .howTo { flex-direction: column; align-items: stretch; gap: .8rem; }
   .howToThumb { width: 100%; }
   .howToText { padding: 0 .3rem .3rem; }
-  .motor { grid-template-columns: 1fr; gap: 1.1rem; padding: 1.1rem; }
+  .motor { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; padding: 1.1rem; }
+  .motorHead h2 { white-space: normal; overflow-wrap: anywhere; }
+  .powerSlider output { min-width: 0; }
+  .powerSlider output span { min-width: 4.1rem; }
   .motor > .preview { width: 9rem; margin: 0 auto; }
   .modeHint { display: none; }
   .arrow { height: 5.5rem; }

@@ -18,7 +18,7 @@ function Ss8812tGuide({ desktop, expanded }: { desktop: boolean; expanded: boole
   return (
     <details id="ss8812t" className="fwGuide" open={expanded}>
       <summary>How to update the NEMA17 SS8812T</summary>
-      <p>Firmware v{ss8812tVersion} remembers the unsafe mode setting across resets. Only update if the target is newer than your installed firmware.</p>
+      <p>Firmware v{ss8812tVersion} adds Run and Hold current controls under <strong>Motors → Power</strong>. Only update if the target is newer than your installed firmware.</p>
       <ol>
         <li>Stop the motor. Unplug <strong>PWR</strong>, then <strong>DATA</strong>. Keep PWR unplugged until verification finishes.</li>
         <li>

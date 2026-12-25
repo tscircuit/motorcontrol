@@ -10,13 +10,17 @@ In the signed Mac app, use **⌘1** for Motors, **⌘2** for Bulk flash and **�
 
 The Mac app uses the system Save dialog for CSV and part downloads. External guides open in your browser. Switching away from Motorcontrol cancels a running batch spin test. Wait for programming to finish before quitting or changing views.
 
+## Motor power
+
+Select **Motors → Power** on a stopped SS8812T running v0.6.0 or later. Use **Run** for motion and **Hold** for holding position. Apply the settings and check the confirmed peak current in the panel heading. The default for both is 30% (396 mA). Heartbeat loss or restart restores that default. Read the [current limits](../firmware-c/nema17-ss8812t/README.md#motor-current) before increasing either setting. Bulk flash verification and Spin test require both defaults.
+
 ## Bulk flash and spin test
 
 Open **Bulk flash** in Motorcontrol Desktop. The scan runs on this computer, only while the batch page is open. Close other serial dashboards. This station targets the [v0.6.3 NEMA17 with CH32X035G8R6 and SS8812T](../firmware-c/nema17-ss8812t/README.md). It uses a separate programmer from the RP2040 updater.
 
 1. Leave every **PWR** port empty. Hold **BOOT** while connecting each **DATA** cable, then release BOOT. For a running SS8812T, select it and use **Enter BOOT** instead. **Blink LED** helps identify a controller running the application.
 2. Check each board model, then choose **Select BOOT** or check individual rows. **Flash selected** starts programming immediately. The bootloader identifies its microcontroller but cannot identify the driver IC or check the PWR socket. Programming erases the previous application and resets position.
-3. Up to eight selected devices program in parallel. Each worker checks the expected UID on its own open USB handle before erase, writes the embedded v0.5.0 image, verifies it and requests reset. A dropped board, wrong UID or other error leaves that board unverified. On **Waiting for restart**, wait a few seconds, then reconnect the same DATA cable without holding BOOT if necessary. Keep PWR disconnected. **Verified** requires a matching application UID and firmware, a healthy phase timer, disabled outputs and no active voltage request. A running controller alone earns no flash credit. A warning icon beside the version means the controller has saved unsafe mode. The batch screen reports the setting in the CSV and never enables it.
+3. Up to eight selected devices program in parallel. Each worker checks the expected UID on its own open USB handle before erase, writes the embedded v0.6.0 image, verifies it and requests reset. A dropped board, wrong UID or other error leaves that board unverified. On **Waiting for restart**, wait a few seconds, then reconnect the same DATA cable without holding BOOT if necessary. Keep PWR disconnected. **Verified** requires a matching application UID and firmware, a healthy phase timer, disabled outputs and no active voltage request. A running controller alone earns no flash credit. A warning icon beside the version means the controller has saved unsafe mode. The batch screen reports the setting in the CSV and never enables it.
 4. To test motion, secure the motors and clear their shafts. Connect a fixed 9 V USB-PD source to each selected PWR port. Choose **Select testable** or select individual rows, then click **Spin test**. The test starts immediately and commands one forward revolution at up to 60 RPM on each selected motor. The station never requests elevated voltage. It sends a stop after the move. **Stop all tests**, Space and Esc cancel motion. Hiding the dashboard stops the test. Disconnect PWR if stop cannot be confirmed.
 5. Check actual shaft motion and mark **Turned** or **Didn’t turn**. The controller only reports electrical steps. Unplug PWR before preparing more boards. Unplugged boards keep their rows. **Export CSV** before **New batch** or quitting the app. The session counts unique IDs and stays in memory until cleared or the companion closes.
 
@@ -24,9 +28,9 @@ The helper uses libusb. Windows requires WinUSB access to the **WCH bootloader**
 
 ### Image and USB helper
 
-On **Motors → ⋯ → Motor voltage**, the **Unsafe mode** checkbox saves approval on that board for all users, including after a restart. This requires v0.5.0. Stop and uncheck it there to revoke approval. Choosing 9 V keeps the setting. A restart does not request a higher voltage.
+On **Motors → ⋯ → Motor voltage**, the **Unsafe mode** checkbox saves approval on that board for all users, including after a restart. This requires v0.5.0 or later. Stop and uncheck it there to revoke approval. Choosing 9 V keeps the setting. A restart does not request a higher voltage.
 
-The bundled [SS8812T image](images/ss8812t-0.5.0.bin) was built from [the v0.5.0 sources](../firmware-c/nema17-ss8812t/) with the pinned ch32fun submodule, RISC-V GCC 16.2.0 and newlib headers. Its SHA-256 is `733c8f7763b65eab864fa705f710e7242f476ee1595193253a4ab7e64f459001`. The package build checks this hash before compiling the image into the USB helper. A firmware update requires refreshing the binary, version, hash and station checks, then rebuilding the helper.
+The bundled [SS8812T image](images/ss8812t-0.6.0.bin) was built from [the v0.6.0 sources](../firmware-c/nema17-ss8812t/) with the pinned ch32fun submodule, RISC-V GCC 16.2.0 and newlib headers. Its SHA-256 is `f8dabe0cfadc64a660dd2d4d1db12135e9b3a14c50866370f26e4ce77374a5de`. The package build checks this hash before compiling the image into the USB helper. A firmware update requires refreshing the binary, version, hash and station checks, then rebuilding the helper.
 
 The standalone [motorcontrol-isp helper](isp/) links [wchisp](https://github.com/ch32-rs/wchisp/tree/f51b1ce729d1b3e85e3756ce41c1fb29f1a39dd8). Its [GPLv2 license](isp/LICENSE), Rust source and locked dependencies are included with the build. Use stable Rust with Cargo and the platform C toolchain. Build from the repository root.
 

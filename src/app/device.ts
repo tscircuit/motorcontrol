@@ -1,4 +1,5 @@
 import { boardInfo, motorVoltage, type BoardInfo } from "./boards";
+import { defaultCurrent, maxPeakMa, validCurrent, type CurrentLevels } from "./motor-current";
 import { validKeys, type KeyScheme } from "./keys";
 import { isCh32Port, type Ack, type Capabilities, type PortLike, type Telemetry } from "./protocol";
 
@@ -95,6 +96,7 @@ export class MotorDevice {
   /** Message from the last action that failed; cleared by the next success. */
   error: string | null = null;
   powering = false;
+  settingCurrent = false;
   settings: MotorSettings = { ...defaultSettings };
   temperatures: { t: number; v: number }[] = [];
   currents: CurrentPoint[] = [];
@@ -146,9 +148,15 @@ export class MotorDevice {
     return motorVoltage(this.caps.pd_voltages, this.settings.voltage, this.board.defaultVoltage);
   }
   get canChangePower(): boolean {
-    return this.live && !this.closing && !this.lost && !this.powering && !this.pumping &&
+    return this.live && !this.closing && !this.lost && !this.powering && !this.settingCurrent && !this.pumping &&
       !this.desired && !this.moveActive && !this.last?.motor_enabled && !this.last?.motor_holding &&
       this.last?.motion_mode === "stopped";
+  }
+  get currentLevels(): CurrentLevels | null {
+    if (!this.guardedPower || !this.id || !this.live || this.lost || this.closing ||
+        this.caps.current_control_supported !== true || this.caps.max_peak_ma !== maxPeakMa) return null;
+    const levels = { run: this.last?.run_current_percent ?? 0, hold: this.last?.hold_current_percent ?? 0 };
+    return validCurrent(levels) ? levels : null;
   }
   get live(): boolean { return !!this.port && this.seen > 0 && this.host.now() - this.seen < LIVE_MS; }
   get nema8Pending(): Nema8Command | null { return this.nema8Action?.command ?? null; }
@@ -500,6 +508,7 @@ export class MotorDevice {
 
   private resetMotion(): void {
     this.motionGeneration++;
+    this.settingCurrent = false;
     this.desired = 0;
     this.sent = null;
     this.moveActive = false;
@@ -534,6 +543,44 @@ export class MotorDevice {
     else if (patch.hold === false && this.last?.motor_holding) void this.stop();
     else if (this.desired) void this.pump(); // retarget a running jog or spin
     this.host.changed();
+  }
+
+  /** Session only. Never replay a power setting from browser storage or voltage consent. */
+  async setMotorCurrent(levels: CurrentLevels, acceptRisk = false): Promise<boolean> {
+    if (!this.canChangePower || !this.currentLevels || !validCurrent(levels)) return false;
+    const { run, hold } = levels;
+    const high = run > defaultCurrent;
+    if (high && !acceptRisk) return false;
+    const port = this.port, id = this.id, generation = this.motionGeneration;
+    const verify = () => {
+      if (this.port !== port || this.id !== id || generation !== this.motionGeneration || !this.currentLevels ||
+          this.last?.motor_enabled !== false || this.last?.motor_holding !== false || this.last.motion_mode !== "stopped")
+        throw Error("Current change interrupted. Check the motor and its settings.");
+    };
+    this.settingCurrent = true;
+    this.host.changed();
+    try {
+      await this.send("heartbeat", {}, false);
+      verify();
+      await this.send("set_motor_current", {
+        run_percent: run, hold_percent: hold, ...(high ? { accept_risk: true } : {}),
+      });
+      verify();
+      const before = this.last;
+      await this.send("status");
+      verify();
+      if (this.last === before || this.currentLevels?.run !== run || this.currentLevels.hold !== hold)
+        throw Error("The board did not confirm the current settings.");
+      this.error = null;
+      this.host.notify("success", this.name + " · Power settings applied.", this.key + ":current");
+      return true;
+    } catch (error) {
+      if (this.port === port && this.id === id && generation === this.motionGeneration) this.fail((error as Error).message);
+      return false;
+    } finally {
+      if (generation === this.motionGeneration) this.settingCurrent = false;
+      this.host.changed();
+    }
   }
 
   /** Called only by the explicit opt-in dialog or the off switch. */
@@ -632,7 +679,7 @@ export class MotorDevice {
 
   /** An arrow went down, from a pointer or the keyboard. */
   arrowDown(direction: 1 | -1): void {
-    if (this.guardedPower && this.powering) return;
+    if (this.settingCurrent || (this.guardedPower && this.powering)) return;
     const mode = this.settings.mode;
     if (mode === "jog") this.drive(direction);
     else if (mode === "spin") this.drive(this.desired === direction ? 0 : direction);

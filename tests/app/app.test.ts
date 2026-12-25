@@ -178,9 +178,9 @@ test("flags outdated and unverifiable firmware", () => {
 test("SS8812T updates use the desktop image and never suggest a downgrade or UF2", () => {
   const ch = { type: "telemetry" as const, protocol: 3, board_id: "ch32x035_ss8812t_nema17", firmware: "native-c-ch32" };
   const wrong = { [ch.board_id]: { file: "rp2040.uf2", version: "1.0.25", sha256: "" } };
-  for (const [firmware_version, expected] of [["0.1.0", true], ["0.4.1", true], ["0.5.0", false], ["0.10.0", false]] as const) {
+  for (const [firmware_version, expected] of [["0.1.0", true], ["0.4.1", true], ["0.5.0", true], ["0.6.0", false], ["0.10.0", false]] as const) {
     const status = firmwareState({ ...ch, firmware_version }, wrong);
-    assert.deepEqual([status.target, status.outdated, status.image, status.versionKnown], ["0.5.0", expected, null, true]);
+    assert.deepEqual([status.target, status.outdated, status.image, status.versionKnown], ["0.6.0", expected, null, true]);
   }
   assert.equal(firmwareState(ch, null).versionKnown, false);
 });
@@ -237,7 +237,8 @@ test("CH32 NEMA17 uses the shared stepper card from either chooser and on reconn
     assert.equal(firmwareState(device.last, null).outdated, true);
     assert.equal(firmwareState(device.last, null).image, null);
     assert.equal(firmwareState({ ...device.last!, firmware_version: "0.4.1" }, null).outdated, true);
-    assert.equal(firmwareState({ ...device.last!, firmware_version: "0.5.0" }, null).outdated, false);
+    assert.equal(firmwareState({ ...device.last!, firmware_version: "0.5.0" }, null).outdated, true);
+    assert.equal(firmwareState({ ...device.last!, firmware_version: "0.6.0" }, null).outdated, false);
   }
 });
 
@@ -437,6 +438,10 @@ test("simulated motors appear only from the Simulated Motor button", async () =>
   assert.deepEqual(store.devices.map((d) => [d.name, d.simulated, d.board.family]),
     [["Simulated NEMA17", true, "nema17"], ["Simulated NEMA23", true, "nema23"]]);
   const first = store.devices[0]!;
+  assert.deepEqual(first.currentLevels, { run: 30, hold: 30 });
+  assert.equal(store.devices[1]!.currentLevels, null);
+  assert.equal(await first.setMotorCurrent({ run: 60, hold: 25 }, true), true);
+  assert.deepEqual(first.currentLevels, { run: 60, hold: 25 });
   store.manifest = { rp2040_drv8825: { file: "x.uf2", version: "9.9.9", sha256: "" } };
   assert.equal(store.anyOutdated, false, "a simulated motor never asks for a firmware update");
   await store.startUpdate(first);
@@ -825,5 +830,88 @@ test("SS8812T reads persistent approval from each board and never restores power
   assert.deepEqual(commands.map(c => c.cmd), ["heartbeat", "set_unsafe_mode", "status", "set_unsafe_mode", "status"]);
   assert.equal(commands[3]?.enabled, false);
   assert.equal(commands[3]?.accept_risk, undefined);
+  await device.close();
+});
+
+test("SS8812T current requires idle, explicit higher power, the same live board and a fresh readback", async () => {
+  let now = 5000;
+  const device = new MotorDevice({ now: () => now, changed() {}, notify() {} });
+  const state = {
+    type: "telemetry", protocol: 3, board_id: "ch32x035_ss8812t_nema17", device_id: "A",
+    firmware: "native-c-ch32", firmware_version: "0.6.0", temperature_c: 23,
+    motor_enabled: false, motor_holding: false, motion_mode: "stopped", unsafe_mode: true,
+    run_current_percent: 30, hold_current_percent: 30, peak_setpoint_ma: 0,
+    capabilities: { pd_override_above_v: 9, persistent_unsafe_mode_supported: true,
+      current_control_supported: true, max_peak_ma: 1320, current_measurement_supported: false },
+  };
+  const report = () => device.receive(JSON.stringify(state));
+  const commands: {cmd: string; run_percent?: number; hold_percent?: number; accept_risk?: boolean}[] = [];
+  let ignore = false, silent = false, swap = false, reject = false;
+  device.port = {
+    open: async () => {}, close: async () => {}, readable: null,
+    writable: new WritableStream({ write(bytes) {
+      const c = JSON.parse(new TextDecoder().decode(bytes));
+      commands.push(c);
+      if (c.cmd === "heartbeat") {
+        if (swap) { state.device_id = "B"; report(); }
+        return;
+      }
+      if (c.cmd === "set_motor_current" && !ignore && !reject) {
+        state.run_current_percent = c.run_percent;
+        state.hold_current_percent = c.hold_percent;
+      }
+      if (c.cmd === "status" && !silent) report();
+      device.receive(JSON.stringify({ type: "ack", id: c.id, ok: !reject, error: "Driver refused change" }));
+    } }),
+  };
+  const higher = { run: 60, hold: 25 };
+  report();
+  assert.equal(device.unsafeMode, true);
+  assert.equal(await device.setMotorCurrent(higher), false, "voltage approval cannot raise current");
+  for (const levels of [{run: 5, hold: 5}, {run: 105, hold: 30}, {run: 50, hold: 55}, {run: 31, hold: 30}])
+    assert.equal(await device.setMotorCurrent(levels, true), false);
+  for (const blocked of [
+    { motor_enabled: true }, { motor_holding: true }, { motion_mode: "tracking" }, { motion_mode: "braking" },
+    { board_id: "rp2040_drv8825" }, { capabilities: { pd_override_above_v: 9 } },
+    { capabilities: { ...state.capabilities, max_peak_ma: 1500 } }, { run_current_percent: null },
+  ]) {
+    device.receive(JSON.stringify({ ...state, ...blocked }));
+    assert.equal(await device.setMotorCurrent(higher, true), false);
+  }
+  report();
+  now += 5000;
+  assert.equal(await device.setMotorCurrent(higher, true), false);
+  assert.equal(commands.length, 0);
+  report();
+  const change = device.setMotorCurrent(higher, true);
+  device.arrowDown(1);
+  assert.equal(device.settingCurrent, true);
+  assert.equal(await device.setMotorCurrent(higher, true), false);
+  assert.equal(await change, true);
+  assert.deepEqual(commands.map(c => c.cmd), ["heartbeat", "set_motor_current", "status"]);
+  assert.equal(commands[1]?.accept_risk, true);
+  assert.deepEqual(device.currentLevels, higher);
+  assert.equal(device.currents.length, 0);
+  assert.equal(device.settingCurrent, false);
+  const defaults = { run: 30, hold: 30 };
+  ignore = true;
+  assert.equal(await device.setMotorCurrent(defaults), false);
+  assert.match(device.error!, /did not confirm/);
+  assert.equal(commands.at(-2)?.accept_risk, undefined);
+  silent = true;
+  assert.equal(await device.setMotorCurrent(higher, true), false);
+  assert.match(device.error!, /did not confirm/);
+  silent = ignore = false;
+  reject = true;
+  assert.equal(await device.setMotorCurrent(defaults), false);
+  assert.match(device.error!, /Driver refused/);
+  reject = false;
+  assert.equal(await device.setMotorCurrent(defaults), true);
+  assert.equal(device.error, null);
+  commands.length = 0;
+  swap = true;
+  assert.equal(await device.setMotorCurrent(higher, true), false);
+  assert.deepEqual(commands.map(c => c.cmd), ["heartbeat"]);
+  assert.equal(device.settingCurrent, false);
   await device.close();
 });

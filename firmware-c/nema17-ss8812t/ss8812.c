@@ -5,7 +5,6 @@
 #define WAKE PB10
 #define FAULT_N PA3
 #define PWM_PERIOD 480u
-#define PWM_RUN 144u // 100 kHz, 30% * 1.65 V / (5 * 0.25 ohm) nominally 396 mA peak
 #define PHASE_MASK ((1u<<9)|(1u<<7)|(1u<<6)|(1u<<1)|(1u<<4)|(1u<<3))
 
 // Signed magnitudes 0..3 select off, 38%, 71%, 100%. One electrical
@@ -26,6 +25,21 @@ void bridge_phase(int position)
 }
 
 unsigned bridge_pins(void) { return GPIOB->INDR & (PHASE_MASK | (1u<<8) | (1u<<10)); }
+
+// 100 kHz VREF PWM. Each 5% step is exactly 24 timer ticks. CCR = ARR+1
+// holds the reference high. Both channels latch at the next timer update.
+void bridge_current(unsigned percent)
+{
+    unsigned ticks = percent <= 100 ? PWM_PERIOD * percent / 100u : 0;
+    TIM1->CH3CVR = TIM1->CH4CVR = ticks;
+}
+
+unsigned bridge_peak_ma(void)
+{
+    // Nominal full-scale trip level, before the phase table. VREF at
+    // 100% is 3.3 V / 2, giving 1.65 V / (5 * 0.25 ohm) = 1.32 A.
+    return TIM1->CH3CVR * 1320u / PWM_PERIOD;
+}
 
 void bridge_off(void)
 {
@@ -64,10 +78,10 @@ void bridge_init(void)
 
 bool bridge_healthy(void) { return funDigitalRead(FAULT_N) != 0; }
 
-bool bridge_start(int position)
+bool bridge_start(int position, unsigned percent)
 {
     bridge_phase(position);
-    TIM1->CH3CVR = TIM1->CH4CVR = PWM_RUN;
+    bridge_current(percent);
     funDigitalWrite(WAKE, 1);
     Delay_Ms(4); // wake driver and allow RC current references to settle
     if (!bridge_healthy()) { bridge_off(); return false; }

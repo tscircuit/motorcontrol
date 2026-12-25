@@ -284,6 +284,12 @@ clipping or conversion errors are excluded, never displayed as zero current.
 Run `node tests/test_current_chart.cjs` and `scripts/test_native.sh` for graph
 aggregation and native capture-statistics regression checks.
 
+## NEMA17 motor power
+
+On the SS8812T with firmware v0.6.0 or later, stop the motor and open **Motors → Power** on the website or in Desktop. Adjust **Run** and **Hold**, then apply the settings. The sliders set nominal peak current per winding. They default to 30% (396 mA) and reset on restart or heartbeat loss. For a preview, choose **Simulated Motor** and open **Power** on the NEMA17.
+
+See [current limits and testing](firmware-c/nema17-ss8812t/README.md#motor-current) and the [serial command](docs/protocol.md#ch32-nema17-current).
+
 ## Motorcontrol Desktop
 
 [Download for Apple silicon or Windows x64](https://motorcontrol.tscircuit.com/desktop.html). [Bulk flash](desktop/README.md#bulk-flash-and-spin-test) programs up to eight CH32 SS8812T NEMA17 boards in parallel. View connection status, verify startup, run a separate one-turn test and export a CSV. See [native USB dashboards, RP2040 updates and desktop builds](desktop/README.md).

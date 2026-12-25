@@ -8,6 +8,8 @@
 // It speaks the protocol-3 subset this page uses; it is not a firmware model.
 import type { DriveLike } from "./store";
 import type { PortLike, SerialLike } from "./protocol";
+import { ss8812tBoard, ss8812tVersion } from "./firmware";
+import { defaultCurrent, maxPeakMa, peakMa, validCurrent } from "./motor-current";
 
 interface SimOptions {
   frame: "nema17" | "nema23";
@@ -51,6 +53,11 @@ export class SimPort implements PortLike {
   private temperature: number;
   private lastHeartbeat = 0;
   private lastTick = 0;
+  private run = defaultCurrent;
+  private hold = defaultCurrent;
+  // Only the interactive NEMA17 demo uses this profile. The fake serial
+  // ports used for testing RP2040 updates retain their original identity.
+  private get powerDemo() { return this.simulated && this.options.frame === "nema17"; }
 
   constructor(readonly options: SimOptions, private host: SimSerial) {
     this.version = options.old ? "1.0.12" : current[options.frame];
@@ -85,6 +92,7 @@ export class SimPort implements PortLike {
     for (const timer of this.timers) clearInterval(timer);
     this.timers = [];
     this.halt("USB disconnected");
+    this.run = this.hold = defaultCurrent;
     try { this.out?.close(); } catch { /* already closed */ }
     this.out = null;
     this.opened = false;
@@ -106,7 +114,8 @@ export class SimPort implements PortLike {
   /** Two-phase drive: the coil currents are a quarter turn apart and one
    *  full step advances both by 90 electrical degrees. */
   private windings(): [number, number] {
-    const peak = this.enabled ? (this.options.frame === "nema23" ? 2 : 0.8) : 0;
+    const peak = !this.enabled ? 0 : this.powerDemo ? peakMa(this.holding ? this.hold : this.run) / 1000 :
+      this.options.frame === "nema23" ? 2 : 0.8;
     const angle = (this.position * Math.PI) / 2;
     const round = (value: number) => Math.round(value * 1000) / 1000 + 0;
     return [round(peak * Math.cos(angle)), round(peak * Math.sin(angle))];
@@ -139,6 +148,7 @@ export class SimPort implements PortLike {
       this.powerFault = `No ${this.voltage} V contract from the USB-C supply`;
       this.telemetry();
     }
+    if (this.powerDemo && now - this.lastHeartbeat > 1500) this.run = this.hold = defaultCurrent;
     if (this.enabled && now - this.lastHeartbeat > 1500) {
       this.halt("Browser heartbeat lost");
       this.telemetry();
@@ -212,6 +222,11 @@ export class SimPort implements PortLike {
         this.target = 0;
         this.holdAfter = c.hold_position === true;
       }
+    } else if (cmd === "set_motor_current" && this.powerDemo) {
+      const run = c.run_percent, hold = c.hold_percent;
+      if (this.enabled || Date.now() - this.lastHeartbeat > 1500 || !validCurrent({ run, hold }) ||
+          (run > defaultCurrent && c.accept_risk !== true)) error = "Invalid current settings";
+      else { this.run = run; this.hold = hold; }
     } else if (cmd === "set_pd_voltage") {
       if (moving || this.holding) error = "Stop motor before changing voltage";
       else if (![5, 9, 12, 15, 20, 28].includes(c.voltage)) error = "Invalid voltage";
@@ -248,6 +263,12 @@ export class SimPort implements PortLike {
       board_id: nema23 ? "rp2040_drv8462_nema23" : "rp2040_drv8825",
       device_id: o.serial, device_name: o.name, usb_name_supported: true,
       firmware: "native-c-pio", firmware_version: this.version, firmware_build: "51mu1a7ed0000000",
+      ...(this.powerDemo ? {
+        board: "NEMA17", board_id: ss8812tBoard, firmware: "native-c-ch32", firmware_version: ss8812tVersion,
+        run_current_percent: this.run, hold_current_percent: this.hold,
+        peak_setpoint_ma: this.enabled ? peakMa(this.holding ? this.hold : this.run) : 0,
+        pd_contract_mw: this.powerReady ? 13500 : 0,
+      } : {}),
       temperature_c: Math.round(this.temperature * 10) / 10, sensor_error: null, thermal_alert: false,
       driver_fault_asserted: false, restarting: false,
       motor_enabled: this.enabled, motor_holding: this.holding, motion_mode: this.mode === "steps" ? "steps" : this.mode,
@@ -269,6 +290,10 @@ export class SimPort implements PortLike {
         jog_update_supported: true, deceleration_supported: true, hold_position_supported: true,
         pd_voltages: nema23 ? [5, 9, 12, 15, 20, 28] : [5, 9, 12, 15, 20],
         pd_settle_ms: nema23 ? 0 : 2000,
+        ...(this.powerDemo ? {
+          current_control_supported: true, max_peak_ma: maxPeakMa, pd_override_above_v: 9, pd_voltages: [9],
+          resolutions: { full: 1, half: 2, quarter: 4 }, max_speed_rpm: 800,
+        } : {}),
       },
       ...(o.sense ? {
         power_state: undefined,
