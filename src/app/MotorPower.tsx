@@ -18,9 +18,10 @@ function PowerSlider({ run, disabled, onChange }: { run: number; disabled: boole
         <input type="range" min={25} max={100} step={25} value={run} disabled={disabled}
           aria-label="Power Slider" aria-valuetext={run + "% run current, " + peakMa(run) + " mA peak"}
           onChange={event => onChange(Number(event.currentTarget.value))}
-          onClick={event => {
-            // Clicking the nearest stop may leave the native range value unchanged.
-            if (custom) onChange(Number(event.currentTarget.value));
+          onPointerUp={event => {
+            // A tap on the nearest stop can leave the native value unchanged
+            // without firing either a change or a click on touchscreens.
+            if (custom && !disabled && event.button === 0) onChange(Number(event.currentTarget.value));
           }}
           onKeyDown={event => {
             const next = powerStopForKey(run, event.key);
