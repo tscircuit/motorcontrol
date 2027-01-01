@@ -421,6 +421,7 @@ export function MotorCard({ device, store, onFirmware }: {
                 onClick={onFirmware} title={firmware.reason}>
                 <FirmwareWarning />
                 {firmware.versionKnown ? `Update to v${firmware.target}` : "Check firmware"}
+                {d.board_id === ss8812tBoard && !device.caps.current_control_supported ? " for Power Slider" : null}
               </a>
             ) : null}
           </div>

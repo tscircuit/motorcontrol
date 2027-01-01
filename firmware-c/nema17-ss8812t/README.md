@@ -4,7 +4,7 @@ Version 0.6.0 adds run and hold current settings for the CH32X035G8R6 and SS8812
 
 ## Motor current
 
-In **Motors**, stop the motor to release the coils. Open **Power**, adjust **Run** and **Hold**, and apply both together. Run sets the current during motion. Hold sets the current when holding position, including a settled tracking target before release. A lower Hold setting reduces heating and holding torque. The Stop button always releases the coils. For USB-PD supply selection use **⋯ → Motor voltage**.
+In **Motors**, stop the motor to release the coils. On the website, use the **Power Slider** to choose 25%, 50%, 75% or 100% for **Run**. Open **Fine-tune current** to adjust **Run** and **Hold** separately. In older Desktop builds, open **Power**. Apply both settings together. Run sets the current during motion. Hold sets the current when holding position, including a settled tracking target before release. A lower Hold setting reduces heating and holding torque. The Stop button always releases the coils. For USB-PD supply selection use **⋯ → Motor voltage**.
 
 Both settings default to 30% (396 mA peak). Each 5% step adds 66 mA. The percentage controls the current reference. The dashboard shows a nominal peak per winding. Supply watts, winding RMS and measured winding current are different quantities. The board uses a 10 kΩ / 10 kΩ divider and 0.25 Ω sense resistors. At full duty, 1.65 V / (5 × 0.25 Ω) gives 1.32 A peak. See the [SS8812T datasheet, pages 4 and 10](https://atta.szlcsc.com/upload/public/pdf/source/20220512/63C2AAFD199158A7C3A6952DFC99B1DC.pdf#page=10). Accuracy decreases below 1 V reference, which includes the default setting.
 
