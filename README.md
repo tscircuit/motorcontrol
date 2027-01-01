@@ -286,7 +286,9 @@ aggregation and native capture-statistics regression checks.
 
 ## NEMA17 motor power
 
-On the SS8812T with firmware v0.6.0 or later, stop the motor and open **Motors → Power** on the website or in Desktop. Adjust **Run** and **Hold**, then apply the settings. The sliders set nominal peak current per winding. They default to 30% (396 mA) and reset on restart or heartbeat loss. For a preview, choose **Simulated Motor** and open **Power** on the NEMA17.
+On the [Motors website](https://motorcontrol.tscircuit.com/), press **Stop** to release the coils on an SS8812T running firmware v0.6.0 or later. Drag the **Power Slider** or click **25%**, **50%**, **75%** or **100%**. Choose **Apply** or **Apply higher current** to send the setting. At 100%, the board requests its maximum nominal peak current of 1.32 A per winding during motion. The slider leaves the USB-PD voltage unchanged.
+
+**Fine-tune current** adjusts **Run** and **Hold** in 5% steps. Raising Run leaves Hold unchanged. Lowering Run below Hold also lowers Hold. Both default to 30% (396 mA peak) and reset on restart or heartbeat loss. To try the controls without hardware, choose **Simulated Motor**.
 
 See [current limits and testing](firmware-c/nema17-ss8812t/README.md#motor-current) and the [serial command](docs/protocol.md#ch32-nema17-current).
 

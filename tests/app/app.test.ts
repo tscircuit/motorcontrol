@@ -6,6 +6,7 @@ import { boardInfo, motorVoltage } from "../../src/app/boards";
 import { MotorDevice } from "../../src/app/device";
 import { firmwareState, sha256Hex } from "../../src/app/firmware";
 import { keyCaps, keyDirection, keyName, keysLabel, nextKeys, presetKeys, type KeyScheme } from "../../src/app/keys";
+import { peakMa, powerStopForKey, powerStops } from "../../src/app/motor-current";
 import type { PortLike, SerialLike } from "../../src/app/protocol";
 import { SimSerial } from "../../src/app/sim";
 import { MotorStore } from "../../src/app/store";
@@ -421,6 +422,20 @@ test("refuses an image that fails its hash", async () => {
   await stop();
 });
 
+test("SS8812T Power Slider snaps from the actual default and fine-tuned Run settings", () => {
+  assert.deepEqual(powerStops, [25, 50, 75, 100]);
+  assert.deepEqual(powerStops.map(peakMa), [330, 660, 990, 1320]);
+  assert.equal(powerStopForKey(30, "ArrowLeft"), 25);
+  assert.equal(powerStopForKey(30, "ArrowRight"), 50);
+  assert.equal(powerStopForKey(30, "Home"), 25);
+  assert.equal(powerStopForKey(95, "End"), 100);
+  assert.equal(powerStopForKey(95, "ArrowDown"), 75);
+  assert.equal(powerStopForKey(10, "ArrowUp"), 25);
+  assert.equal(powerStopForKey(10, "ArrowDown"), 25);
+  assert.equal(powerStopForKey(30, "Tab"), null);
+  assert.equal(powerStopForKey(50, "ArrowRight"), null, "native stepping handles values on the scale");
+});
+
 test("simulated motors appear only from the Simulated Motor button", async () => {
   const notes: string[] = [];
   const hardware = new SimSerial(""); // a computer with no motor plugged in
@@ -442,6 +457,11 @@ test("simulated motors appear only from the Simulated Motor button", async () =>
   assert.equal(store.devices[1]!.currentLevels, null);
   assert.equal(await first.setMotorCurrent({ run: 60, hold: 25 }, true), true);
   assert.deepEqual(first.currentLevels, { run: 60, hold: 25 });
+  for (const run of powerStops) {
+    assert.equal(await first.setMotorCurrent({ run, hold: 25 }, run > 30), true);
+    assert.deepEqual(first.currentLevels, { run, hold: 25 });
+    assert.equal(first.last?.peak_setpoint_ma, 0, "applying power leaves the bridge off");
+  }
   store.manifest = { rp2040_drv8825: { file: "x.uf2", version: "9.9.9", sha256: "" } };
   assert.equal(store.anyOutdated, false, "a simulated motor never asks for a firmware update");
   await store.startUpdate(first);
@@ -450,6 +470,7 @@ test("simulated motors appear only from the Simulated Motor button", async () =>
   first.updateSettings({ mode: "jog" });
   first.arrowDown(1);
   await until(() => first.state === "moving");
+  assert.equal(first.last?.peak_setpoint_ma, 1320, "100% Run reaches full scale during motion");
   first.arrowUp();
   await until(() => first.state === "ready");
 
